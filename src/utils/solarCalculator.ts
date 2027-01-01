@@ -182,3 +182,48 @@ export function calculateOffGrid(input: OffGridInput): OffGridResult {
     dodUsed: dod,
   };
 }
+
+export interface FinancialEstimateInput {
+  estimatedMonthlyGenerationKwh: number;
+  estimatedSystemCost: number;
+  tariffPerKwh?: number;
+  compensableRatio?: number;
+}
+
+export interface FinancialEstimateResult {
+  monthlySavings: number;
+  annualSavings: number;
+  paybackYears: number;
+  paybackMonths: number;
+  twentyFiveYearSavings: number;
+}
+
+export function calculateOnGridFinancials(
+  input: FinancialEstimateInput
+): FinancialEstimateResult {
+  const {
+    estimatedMonthlyGenerationKwh,
+    estimatedSystemCost,
+    tariffPerKwh = 0.95,
+    compensableRatio = 0.85,
+  } = input;
+
+  const monthlySavings =
+    estimatedMonthlyGenerationKwh * tariffPerKwh * compensableRatio;
+  const annualSavings = monthlySavings * 12;
+
+  const paybackYears =
+    annualSavings > 0 ? estimatedSystemCost / annualSavings : 0;
+  const paybackMonths = Math.ceil(paybackYears * 12);
+
+  // Projeção simples para 25 anos (vida útil típica dos painéis) descontando o investimento
+  const twentyFiveYearSavings = annualSavings * 25 - estimatedSystemCost;
+
+  return {
+    monthlySavings: Number(monthlySavings.toFixed(2)),
+    annualSavings: Number(annualSavings.toFixed(2)),
+    paybackYears: Number(paybackYears.toFixed(1)),
+    paybackMonths,
+    twentyFiveYearSavings: Number(twentyFiveYearSavings.toFixed(2)),
+  };
+}

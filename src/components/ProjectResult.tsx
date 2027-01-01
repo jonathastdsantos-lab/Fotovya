@@ -47,8 +47,10 @@ import {
 import {
   calculateOffGrid,
   calculateOnGrid,
+  calculateOnGridFinancials,
   getAvailabilityCostKwh,
 } from '../utils/solarCalculator';
+import { ShareWhatsAppButton } from './ShareWhatsAppButton';
 import type { WizardFormData } from './SolarWizard';
 
 interface ProjectResultProps {
@@ -191,6 +193,14 @@ export function ProjectResult({
     () => bomItems.reduce((acc, item) => acc + item.totalPrice, 0),
     [bomItems]
   );
+
+  const financials = useMemo(() => {
+    if (!isOnGrid || !onGridResult) return null;
+    return calculateOnGridFinancials({
+      estimatedMonthlyGenerationKwh: onGridResult.estimatedMonthlyGenerationKwh,
+      estimatedSystemCost: totalEstimatedCost,
+    });
+  }, [isOnGrid, onGridResult, totalEstimatedCost]);
 
   const filteredRegulations = useMemo(
     () => liveRegulations.filter((r) => r.systemType === data.systemType),
@@ -355,6 +365,31 @@ export function ProjectResult({
             )}
             {savedSuccess ? 'Salvo!' : saving ? 'Salvando...' : 'Salvar Projeto'}
           </button>
+          <ShareWhatsAppButton
+            title={data.projectTitle || 'Projeto Solar Fotovya'}
+            systemType={data.systemType}
+            location={`${data.city ? `${data.city} - ` : ''}${data.state}`}
+            estimatedCost={totalEstimatedCost}
+            summaryLines={
+              isOnGrid && onGridResult
+                ? [
+                    `Potência: ${onGridResult.actualKwp.toFixed(2)} kWp`,
+                    `Painéis: ${onGridResult.panelCount} un.`,
+                    `Geração estimada: ${onGridResult.estimatedMonthlyGenerationKwh} kWh/mês`,
+                    ...(financials
+                      ? [`Payback estimado: ~${financials.paybackYears} anos`]
+                      : []),
+                  ]
+                : offGridResult
+                  ? [
+                      `Consumo diário: ${offGridResult.dailyWh} Wh/dia`,
+                      `Banco de baterias: ${offGridResult.batteryBankAh} Ah (${data.batteryVoltage}V)`,
+                      `Painéis: ${offGridResult.panelCount} un.`,
+                      `Controlador MPPT mín.: ${offGridResult.minControllerAmps} A`,
+                    ]
+                  : []
+            }
+          />
           <button
             type="button"
             onClick={() => window.print()}
@@ -420,6 +455,46 @@ export function ProjectResult({
             sub="Considerando overload de 20% (1.20)"
             accent="slate"
           />
+        </div>
+      )}
+
+      {isOnGrid && financials && (
+        <div className="print-break-inside-avoid grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <span className="text-xs font-medium text-slate-500">
+              Economia mensal estimada
+            </span>
+            <p className="mt-1 text-2xl font-bold text-[#062044]">
+              {financials.monthlySavings.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              })}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <span className="text-xs font-medium text-slate-500">
+              Economia anual estimada
+            </span>
+            <p className="mt-1 text-2xl font-bold text-emerald-700">
+              {financials.annualSavings.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              })}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#FFA000]/40 bg-amber-50 p-4 shadow-sm">
+            <span className="text-xs font-medium text-amber-800">
+              Retorno (Payback) estimado
+            </span>
+            <p className="mt-1 text-2xl font-bold text-[#062044]">
+              ~{financials.paybackYears} anos
+            </p>
+            <span className="text-[11px] text-amber-700">
+              Aproximadamente {financials.paybackMonths} meses
+            </span>
+          </div>
         </div>
       )}
 
