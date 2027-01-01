@@ -3,16 +3,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const PLAN_CONFIG: Record<
   string,
-  { dbPlan: 'pro' | 'empresa'; limit: number; days: number }
+  { dbPlan: 'pro' | 'empresa'; limit: number; days: number; amountCents: number }
 > = {
-  pro: { dbPlan: 'pro', limit: 999, days: 30 },
-  passe_projeto: { dbPlan: 'pro', limit: 999, days: 60 },
-  instalador_pro: { dbPlan: 'empresa', limit: 999, days: 30 },
-  empresa: { dbPlan: 'empresa', limit: 999, days: 30 },
+  pro: { dbPlan: 'pro', limit: 999, days: 30, amountCents: 2990 },
+  passe_projeto: { dbPlan: 'pro', limit: 999, days: 60, amountCents: 4990 },
+  instalador_pro: { dbPlan: 'empresa', limit: 999, days: 30, amountCents: 9900 },
+  empresa: { dbPlan: 'empresa', limit: 999, days: 30, amountCents: 24900 },
 };
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ORDER_ID_REGEX = /^ORDE_[A-Za-z0-9_-]+$/;
 
 serve(async (req) => {
   if (req.method !== 'POST') {
@@ -21,11 +23,52 @@ serve(async (req) => {
 
   try {
     const body = await req.json();
-    const referenceId: string | undefined = body?.reference_id;
-    const status: string | undefined = body?.charges?.[0]?.status ?? body?.status;
+    const orderId: string | undefined = body?.id;
 
-    if (!referenceId || status !== 'PAID') {
-      return new Response('ignored', { status: 200 });
+    if (!orderId || !ORDER_ID_REGEX.test(orderId)) {
+      return new Response('ignored: missing or invalid order id', { status: 200 });
+    }
+
+    const pagbankToken = Deno.env.get('PAGBANK_TOKEN');
+    const pagbankEnv = Deno.env.get('PAGBANK_ENV') ?? 'sandbox';
+
+    if (!pagbankToken) {
+      throw new Error('PAGBANK_TOKEN não configurado nos secrets do Supabase.');
+    }
+
+    const apiBase =
+      pagbankEnv === 'production'
+        ? 'https://api.pagseguro.com'
+        : 'https://sandbox.api.pagseguro.com';
+
+    // Consulta autoritativa do pedido direto na API do PagBank
+    const verifyRes = await fetch(
+      `${apiBase}/orders/${encodeURIComponent(orderId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${pagbankToken}`,
+          Accept: 'application/json',
+        },
+      }
+    );
+
+    if (!verifyRes.ok) {
+      const errBody = await verifyRes.text();
+      return new Response(
+        `unauthorized or unverifiable order: ${verifyRes.status} - ${errBody}`,
+        { status: 401 }
+      );
+    }
+
+    const order = await verifyRes.json();
+    const referenceId: string | undefined = order?.reference_id;
+    const charges: Array<{ status?: string; amount?: { value?: number } }> =
+      Array.isArray(order?.charges) ? order.charges : [];
+
+    const paidCharge = charges.find((c) => c?.status === 'PAID');
+    if (!referenceId || !paidCharge) {
+      return new Response('ignored: order not paid', { status: 200 });
     }
 
     const [userId, planKey] = referenceId.split('::');
@@ -33,6 +76,12 @@ serve(async (req) => {
 
     if (!userId || !UUID_REGEX.test(userId) || !config) {
       return new Response('invalid reference', { status: 200 });
+    }
+
+    // Valida valor pago >= preço esperado do plano no servidor
+    const paidAmount = Number(paidCharge?.amount?.value ?? 0);
+    if (paidAmount < config.amountCents) {
+      return new Response('ignored: paid amount below plan price', { status: 200 });
     }
 
     const supabaseAdmin = createClient(
