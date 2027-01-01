@@ -4,11 +4,13 @@ import {
   BatteryCharging,
   CheckCircle2,
   Lightbulb,
+  Loader2,
   RotateCcw,
   Sparkles,
   Sun,
   Zap,
 } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
 export type IdeaSystemType = 'on_grid' | 'off_grid' | 'hibrido';
 
@@ -128,11 +130,43 @@ function analyzeClientIdea(rawText: string): IdeaSuggestion {
 export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
   const [ideaText, setIdeaText] = useState('');
   const [suggestion, setSuggestion] = useState<IdeaSuggestion | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [usedAi, setUsedAi] = useState(false);
 
-  const handleAnalyze = (e: React.FormEvent) => {
+  const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ideaText.trim()) return;
-    setSuggestion(analyzeClientIdea(ideaText));
+    const trimmed = ideaText.trim();
+    if (!trimmed) return;
+
+    setAnalyzing(true);
+    setUsedAi(false);
+
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase.functions.invoke<IdeaSuggestion>(
+          'analyze-solar-idea',
+          { body: { ideaText: trimmed } }
+        );
+        if (!error && data && data.recommendedSystem && data.title) {
+          setSuggestion({
+            recommendedSystem: data.recommendedSystem,
+            title: data.title,
+            reasoning: data.reasoning ?? '',
+            detectedLoads: Array.isArray(data.detectedLoads) ? data.detectedLoads : [],
+            nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : [],
+            originalNotes: data.originalNotes || trimmed,
+          });
+          setUsedAi(true);
+          return;
+        }
+      }
+      // Fallback local caso a Edge Function ainda não esteja publicada
+      setSuggestion(analyzeClientIdea(trimmed));
+    } catch {
+      setSuggestion(analyzeClientIdea(trimmed));
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const getBadgeStyle = (type: IdeaSystemType) => {
@@ -205,11 +239,15 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="submit"
-              disabled={!ideaText.trim()}
+              disabled={!ideaText.trim() || analyzing}
               className="inline-flex items-center gap-2 rounded-xl bg-[#0B4DA2] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#062044] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Sparkles className="h-4 w-4 text-[#FFA000]" />
-              Analisar minha ideia
+              {analyzing ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#FFA000]" />
+              ) : (
+                <Sparkles className="h-4 w-4 text-[#FFA000]" />
+              )}
+              {analyzing ? 'Analisando...' : 'Analisar minha ideia'}
             </button>
 
             {suggestion && (
@@ -218,6 +256,7 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
                 onClick={() => {
                   setIdeaText('');
                   setSuggestion(null);
+                  setUsedAi(false);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
@@ -240,6 +279,9 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
                   >
                     {badge.icon}
                     {badge.label}
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200">
+                    {usedAi ? 'Analisado por IA (Gemini)' : 'Análise rápida local'}
                   </span>
                 </div>
 
