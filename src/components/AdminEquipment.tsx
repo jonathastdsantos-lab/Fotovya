@@ -8,6 +8,7 @@ import {
   Plus,
   Power,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -71,6 +72,50 @@ export function AdminEquipment() {
     JSON.stringify(SPEC_TEMPLATES.painel, null, 2)
   );
   const [active, setActive] = useState(true);
+  const [lookingUp, setLookingUp] = useState(false);
+
+  const handleLookupSpecs = async () => {
+    if (!supabase) {
+      setError('Supabase não configurado.');
+      return;
+    }
+    if (!brand.trim() || !model.trim()) {
+      setError('Preencha Marca e Modelo antes de buscar a ficha técnica.');
+      return;
+    }
+
+    setError(null);
+    setLookingUp(true);
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke<{
+        price_avg?: number;
+        specs?: Record<string, unknown>;
+        summary?: string;
+        error?: string;
+      }>('lookup-equipment-specs', {
+        body: { brand: brand.trim(), model: model.trim(), category },
+      });
+
+      if (fnError) throw fnError;
+      if (data?.error) throw new Error(data.error);
+
+      if (typeof data?.price_avg === 'number' && data.price_avg > 0) {
+        setPriceAvg(String(data.price_avg));
+      }
+      if (data?.specs && typeof data.specs === 'object') {
+        setSpecsText(JSON.stringify(data.specs, null, 2));
+      }
+      flashSuccess('Ficha técnica preenchida pela IA! Revise antes de salvar.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao buscar ficha técnica com IA.'
+      );
+    } finally {
+      setLookingUp(false);
+    }
+  };
 
   const loadItems = async () => {
     if (!supabase) {
@@ -526,6 +571,22 @@ export function AdminEquipment() {
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
                   />
                 </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleLookupSpecs}
+                  disabled={lookingUp || !brand.trim() || !model.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFA000]/15 px-3 py-1.5 text-xs font-bold text-[#062044] transition hover:bg-[#FFA000]/30 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {lookingUp ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0B4DA2]" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-[#FFA000]" />
+                  )}
+                  {lookingUp ? 'Buscando ficha...' : 'Buscar ficha e preço com IA'}
+                </button>
               </div>
 
               <div>

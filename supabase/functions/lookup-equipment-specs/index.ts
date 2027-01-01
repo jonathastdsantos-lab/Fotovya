@@ -1,0 +1,93 @@
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const { brand, model, category } = await req.json();
+
+    if (!brand || !model) {
+      return new Response(
+        JSON.stringify({ error: 'Informe a marca e o modelo do equipamento.' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
+    if (!geminiApiKey) {
+      throw new Error('GEMINI_API_KEY não configurada nos secrets do Supabase.');
+    }
+
+    const prompt = `
+Pesquise a ficha técnica oficial e o preço médio atual no mercado brasileiro (em BRL) para o seguinte equipamento de energia solar:
+Marca: ${brand}
+Modelo: ${model}
+Categoria: ${category ?? 'não especificada'}
+
+Retorne APENAS um JSON válido neste formato:
+{
+  "price_avg": 0,
+  "specs": {
+    // Preencha apenas os campos aplicáveis à categoria:
+    // painel: power_w, voc, isc, efficiency
+    // inversor_on_grid: power_kw, phase ("monofasico"|"bifasico"|"trifasico"), voltage, mppt_count
+    // inversor_off_grid: continuous_w, peak_w, battery_v, output_v
+    // bateria: voltage, ah, kwh, type ("litio_lifepo4"|"chumbo_estacionaria")
+    // controlador: max_amps, max_pv_v, battery_v
+  },
+  "summary": "Resumo técnico de 1 frase"
+}
+`.trim();
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiApiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+          },
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Erro na API Gemini: ${response.status} - ${errText}`);
+    }
+
+    const data = await response.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+    if (!rawText) {
+      throw new Error('Não foi possível extrair os dados do equipamento.');
+    }
+
+    const parsed = JSON.parse(rawText);
+
+    return new Response(
+      JSON.stringify({
+        price_avg: Number(parsed.price_avg ?? 0),
+        specs: parsed.specs ?? {},
+        summary: parsed.summary ?? '',
+      }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  } catch (err) {
+    return new Response(
+      JSON.stringify({ error: (err as Error).message }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+});
