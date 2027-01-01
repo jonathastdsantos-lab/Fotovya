@@ -21,6 +21,7 @@ import { AuthModal } from './components/AuthModal';
 import { FotovyaLogo } from './components/FotovyaLogo';
 import { IdeaAssistant, type IdeaSuggestion } from './components/IdeaAssistant';
 import { LandingSections } from './components/LandingSections';
+import { PricingSection } from './components/PricingSection';
 import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
@@ -190,6 +191,7 @@ export function App() {
   const [view, setView] = useState<View>('home');
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [userPlan, setUserPlan] = useState<string>('gratuito');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImageError, setHeroImageError] = useState(false);
@@ -204,15 +206,17 @@ export function App() {
       setUser(currentUser);
       if (!currentUser || !supabase) {
         setIsAdmin(false);
+        setUserPlan('gratuito');
         return;
       }
       const { data } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, plan')
         .eq('id', currentUser.id)
         .maybeSingle();
 
       setIsAdmin(data?.role === 'admin');
+      setUserPlan((data?.plan as string | undefined) ?? 'gratuito');
     };
 
     supabase.auth.getUser().then(({ data }) => {
@@ -573,6 +577,12 @@ export function App() {
                 el?.scrollIntoView({ behavior: 'smooth' });
               }}
               onRegisterInstaller={() => navigate('installers')}
+            />
+
+            <PricingSection
+              currentPlan={userPlan}
+              isAuthenticated={Boolean(user)}
+              onRequireAuth={() => openAuthModal()}
             />
           </>
         )}
