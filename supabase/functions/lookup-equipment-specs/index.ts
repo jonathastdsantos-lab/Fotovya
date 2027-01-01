@@ -26,24 +26,34 @@ serve(async (req) => {
     }
 
     const prompt = `
-Pesquise a ficha técnica oficial e o preço médio atual no mercado brasileiro (em BRL) para o seguinte equipamento de energia solar:
+Você é um engenheiro especialista em equipamentos de energia solar no Brasil.
+Com base nas fichas técnicas oficiais e na faixa média praticada no mercado brasileiro, estime os dados para:
 Marca: ${brand}
 Modelo: ${model}
 Categoria: ${category ?? 'não especificada'}
 
-Retorne APENAS um JSON válido neste formato:
+Retorne APENAS um JSON válido neste formato exato:
 {
   "price_avg": 0,
-  "specs": {
-    // Preencha apenas os campos aplicáveis à categoria:
-    // painel: power_w, voc, isc, efficiency
-    // inversor_on_grid: power_kw, phase ("monofasico"|"bifasico"|"trifasico"), voltage, mppt_count
-    // inversor_off_grid: continuous_w, peak_w, battery_v, output_v
-    // bateria: voltage, ah, kwh, type ("litio_lifepo4"|"chumbo_estacionaria")
-    // controlador: max_amps, max_pv_v, battery_v
-  },
-  "summary": "Resumo técnico de 1 frase"
+  "specs": {},
+  "summary": "Resumo técnico objetivo em 1 frase",
+  "confidence": "alta" | "media" | "baixa",
+  "review_note": "Aviso curto sobre o que conferir antes de confirmar (ex.: confirmar preço atual e revisão do modelo)"
 }
+
+Campos recomendados em "specs" conforme a categoria:
+- painel: power_w, voc, isc, efficiency
+- inversor_on_grid: power_kw, phase ("monofasico"|"bifasico"|"trifasico"), voltage, mppt_count
+- inversor_off_grid: continuous_w, peak_w, battery_v, output_v
+- bateria: voltage, ah, kwh, type ("litio_lifepo4"|"chumbo_estacionaria")
+- controlador: max_amps, max_pv_v, battery_v
+- protecao: dps, breaker, max_v
+- cabo: section_mm2, max_v
+- estrutura: roof_type, panels_per_kit
+
+Regras:
+- Se não tiver certeza sobre algum valor técnico, omita-o de "specs" e use confidence "baixa" ou "media".
+- "price_avg" deve ser uma estimativa realista em BRL (número inteiro ou decimal, sem "R$").
 `.trim();
 
     const response = await fetch(
@@ -53,7 +63,6 @@ Retorne APENAS um JSON válido neste formato:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          tools: [{ google_search: {} }],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: 'application/json',
@@ -81,6 +90,10 @@ Retorne APENAS um JSON válido neste formato:
         price_avg: Number(parsed.price_avg ?? 0),
         specs: parsed.specs ?? {},
         summary: parsed.summary ?? '',
+        confidence: parsed.confidence ?? 'media',
+        review_note:
+          parsed.review_note ??
+          'Confirme o preço atual em fornecedores e a revisão exata do modelo antes de salvar.',
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

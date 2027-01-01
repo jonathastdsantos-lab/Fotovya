@@ -73,6 +73,11 @@ export function AdminEquipment() {
   );
   const [active, setActive] = useState(true);
   const [lookingUp, setLookingUp] = useState(false);
+  const [lookupHint, setLookupHint] = useState<{
+    summary: string;
+    confidence: string;
+    reviewNote: string;
+  } | null>(null);
 
   const handleLookupSpecs = async () => {
     if (!supabase) {
@@ -85,12 +90,15 @@ export function AdminEquipment() {
     }
 
     setError(null);
+    setLookupHint(null);
     setLookingUp(true);
     try {
       const { data, error: fnError } = await supabase.functions.invoke<{
         price_avg?: number;
         specs?: Record<string, unknown>;
         summary?: string;
+        confidence?: string;
+        review_note?: string;
         error?: string;
       }>('lookup-equipment-specs', {
         body: { brand: brand.trim(), model: model.trim(), category },
@@ -105,7 +113,13 @@ export function AdminEquipment() {
       if (data?.specs && typeof data.specs === 'object') {
         setSpecsText(JSON.stringify(data.specs, null, 2));
       }
-      flashSuccess('Ficha técnica preenchida pela IA! Revise antes de salvar.');
+      setLookupHint({
+        summary: data?.summary ?? '',
+        confidence: data?.confidence ?? 'media',
+        reviewNote:
+          data?.review_note ??
+          'Confirme o preço atual em fornecedores antes de salvar.',
+      });
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -164,6 +178,7 @@ export function AdminEquipment() {
     setSpecsText(JSON.stringify(SPEC_TEMPLATES.painel, null, 2));
     setActive(true);
     setError(null);
+    setLookupHint(null);
     setIsModalOpen(true);
   };
 
@@ -178,6 +193,7 @@ export function AdminEquipment() {
     setSpecsText(JSON.stringify(item.specs ?? {}, null, 2));
     setActive(item.active);
     setError(null);
+    setLookupHint(null);
     setIsModalOpen(true);
   };
 
@@ -588,6 +604,23 @@ export function AdminEquipment() {
                   {lookingUp ? 'Buscando ficha...' : 'Buscar ficha e preço com IA'}
                 </button>
               </div>
+
+              {lookupHint && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-[#062044]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">Resultado sugerido pela IA</span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800 ring-1 ring-amber-200">
+                      Confiança: {lookupHint.confidence}
+                    </span>
+                  </div>
+                  {lookupHint.summary && (
+                    <p className="mt-1 text-slate-700">{lookupHint.summary}</p>
+                  )}
+                  <p className="mt-1 font-medium text-amber-800">
+                    {lookupHint.reviewNote}
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
