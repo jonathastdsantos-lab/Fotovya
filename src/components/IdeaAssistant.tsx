@@ -83,7 +83,7 @@ function analyzeClientIdea(rawText: string): IdeaSuggestion {
 
   const loadDictionary: Array<{ keys: string[]; label: string }> = [
     { keys: ['geladeira', 'freezer'], label: 'Geladeira / Freezer (alta partida)' },
-    { keys: ['luz', 'lâmpada', 'lampada', 'iluminação'], label: 'Iluminação LED' },
+    { keys: ['lâmpada', 'lampada', 'iluminação', 'luzes', 'ponto de luz'], label: 'Iluminação LED' },
     { keys: ['tv', 'televisão', 'televisao'], label: 'TV' },
     { keys: ['modem', 'roteador', 'internet', 'wi-fi', 'wifi'], label: 'Modem / Roteador' },
     { keys: ['portão', 'portao', 'motor'], label: 'Motor de Portão' },
@@ -92,8 +92,10 @@ function analyzeClientIdea(rawText: string): IdeaSuggestion {
     { keys: ['pc', 'computador', 'notebook'], label: 'Computador / Home Office' },
   ];
 
+  // Remove expressões como "conta de luz" para não detectar iluminação por engano
+  const cleanedText = text.replace(/conta\s+de\s+luz/g, '');
   const detectedLoads = loadDictionary
-    .filter((entry) => entry.keys.some((k) => text.includes(k)))
+    .filter((entry) => entry.keys.some((k) => cleanedText.includes(k)))
     .map((entry) => entry.label);
 
   let recommendedSystem: IdeaSystemType = 'on_grid';
@@ -233,6 +235,8 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
         {/* Formulário */}
         <form onSubmit={handleAnalyze} className="space-y-4">
           <textarea
+            id="idea-text"
+            name="ideaText"
             rows={4}
             value={ideaText}
             onChange={(e) => setIdeaText(e.target.value)}

@@ -503,14 +503,28 @@ export function buildOffGridBom(
     });
   }
 
-  // Controlador MPPT
+  // Controlador MPPT compatível com tensão do banco e corrente mínima
   const controllers = catalog
-    .filter((i) => i.category === 'controlador')
+    .filter((i) => {
+      if (i.category !== 'controlador') return false;
+      const supported = String(i.specs.battery_v ?? '').split('/').map((v) => v.trim());
+      if (supported.length > 0 && supported[0] !== '') {
+        return supported.includes(String(params.batteryVoltage));
+      }
+      return true;
+    })
     .sort((a, b) => Number(a.specs.max_amps) - Number(b.specs.max_amps));
 
+  const fallbackControllers =
+    controllers.length > 0
+      ? controllers
+      : catalog
+          .filter((i) => i.category === 'controlador')
+          .sort((a, b) => Number(a.specs.max_amps) - Number(b.specs.max_amps));
+
   const chosenController =
-    controllers.find((c) => Number(c.specs.max_amps) >= params.minControllerAmps) ??
-    controllers[controllers.length - 1];
+    fallbackControllers.find((c) => Number(c.specs.max_amps) >= params.minControllerAmps) ??
+    fallbackControllers[fallbackControllers.length - 1];
 
   if (chosenController) {
     const qty = Math.max(

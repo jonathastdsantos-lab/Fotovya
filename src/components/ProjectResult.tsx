@@ -340,11 +340,11 @@ export function ProjectResult({
           </p>
         </div>
 
-        <div className="no-print flex flex-wrap gap-2">
+        <div className="no-print flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RotateCcw className="h-4 w-4" />
             Refazer
@@ -353,7 +353,7 @@ export function ProjectResult({
             type="button"
             onClick={handleSaveClick}
             disabled={saving || savedSuccess}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
               savedSuccess
                 ? 'bg-emerald-600 text-white'
                 : 'bg-amber-500 text-fotovya-navy hover:bg-amber-400'
@@ -396,7 +396,7 @@ export function ProjectResult({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-xl bg-fotovya-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-fotovya-blue"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-fotovya-navy px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-fotovya-blue"
           >
             <Printer className="h-4 w-4" />
             Imprimir / PDF
