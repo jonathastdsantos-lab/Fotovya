@@ -25,12 +25,9 @@ import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 
-const AdminEquipment = lazy(() =>
-  import('./components/AdminEquipment').then((m) => ({ default: m.AdminEquipment }))
-);
-const AdminInstallers = lazy(() =>
-  import('./components/AdminInstallers').then((m) => ({
-    default: m.AdminInstallers,
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({
+    default: m.AdminDashboard,
   }))
 );
 const InstallerRegister = lazy(() =>
@@ -190,7 +187,6 @@ function savedProjectToFormData(project: SavedProject): WizardFormData {
 
 export function App() {
   const [view, setView] = useState<View>('home');
-  const [adminTab, setAdminTab] = useState<'equipment' | 'installers'>('equipment');
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -624,39 +620,8 @@ export function App() {
 
         {view === 'admin' && isAdmin && (
           <div className="mx-auto max-w-6xl px-4 py-8">
-            <div className="mb-6 flex gap-2 border-b border-slate-200 pb-3">
-              <button
-                type="button"
-                onClick={() => setAdminTab('equipment')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                  adminTab === 'equipment'
-                    ? 'bg-[#062044] text-[#FFA000]'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <Package className="h-4 w-4" />
-                Equipamentos
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdminTab('installers')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                  adminTab === 'installers'
-                    ? 'bg-[#062044] text-[#FFA000]'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <HardHat className="h-4 w-4" />
-                Instaladores / Empresas
-              </button>
-            </div>
-
             <Suspense fallback={<ViewFallback />}>
-              {adminTab === 'equipment' ? (
-                <AdminEquipment />
-              ) : (
-                <AdminInstallers />
-              )}
+              <AdminDashboard />
             </Suspense>
           </div>
         )}
