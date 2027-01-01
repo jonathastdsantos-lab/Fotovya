@@ -243,6 +243,96 @@ create policy "Admin gerencia todos os leads"
     )
   );
 
+-- ============================================================
+-- 9C. MARKETPLACE: INSTALADORES, EMPRESAS E ORÇAMENTOS
+-- ============================================================
+create type public.installer_kind as enum ('autonomo', 'empresa');
+create type public.installer_status as enum ('pendente', 'aprovado', 'rejeitado', 'inativo');
+create type public.quote_status as enum ('nova', 'em_contato', 'orcamento_enviado', 'fechado', 'recusado');
+
+create table if not exists public.installers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete set null,
+  kind public.installer_kind not null default 'autonomo',
+  business_name text not null,
+  contact_name text not null,
+  document text,
+  email text not null,
+  whatsapp text not null,
+  state char(2) not null,
+  city text not null,
+  service_areas text[] not null default '{}',
+  specialties public.system_type[] not null default '{on_grid,off_grid}',
+  registration_number text,
+  bio text,
+  website_url text,
+  verified boolean not null default false,
+  status public.installer_status not null default 'pendente',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_installers_state_status on public.installers(state, status);
+
+create table if not exists public.quote_requests (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid references public.projects(id) on delete set null,
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  installer_id uuid not null references public.installers(id) on delete cascade,
+  client_name text not null,
+  client_whatsapp text not null,
+  notes text,
+  status public.quote_status not null default 'nova',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_quotes_installer on public.quote_requests(installer_id);
+create index if not exists idx_quotes_client on public.quote_requests(client_id);
+
+alter table public.installers enable row level security;
+alter table public.quote_requests enable row level security;
+
+create policy "Instaladores aprovados públicos para leitura"
+  on public.installers for select
+  using (status = 'aprovado' or (select auth.uid()) = user_id);
+
+create policy "Usuário autenticado pode se cadastrar como instalador"
+  on public.installers for insert
+  with check ((select auth.uid()) = user_id);
+
+create policy "Instalador edita próprio cadastro"
+  on public.installers for update
+  using ((select auth.uid()) = user_id);
+
+create policy "Admin gerencia todos os instaladores"
+  on public.installers for all
+  using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  );
+
+create policy "Cliente cria solicitação de orçamento"
+  on public.quote_requests for insert
+  with check ((select auth.uid()) = client_id);
+
+create policy "Cliente e instalador veem seus orçamentos"
+  on public.quote_requests for select
+  using (
+    (select auth.uid()) = client_id
+    or exists (
+      select 1 from public.installers i
+      where i.id = quote_requests.installer_id and i.user_id = (select auth.uid())
+    )
+  );
+
 -- 10. DADOS INICIAIS (SEED)
 insert into public.irradiation_data (state, city, hsp_avg) values
   ('RJ', 'Média Estadual', 4.70),

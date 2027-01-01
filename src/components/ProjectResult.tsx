@@ -51,6 +51,7 @@ import {
   calculateOnGridFinancials,
   getAvailabilityCostKwh,
 } from '../utils/solarCalculator';
+import { InstallerMatcher } from './InstallerMatcher';
 import { QuoteRequestModal } from './QuoteRequestModal';
 import { ShareWhatsAppButton } from './ShareWhatsAppButton';
 import type { WizardFormData } from './SolarWizard';
@@ -61,6 +62,7 @@ interface ProjectResultProps {
   regulations?: RegulationItem[];
   onReset: () => void;
   onRequireAuth?: (onAfterLogin: () => void) => void;
+  onOpenRegisterInstaller?: () => void;
 }
 
 const BRL = new Intl.NumberFormat('pt-BR', {
@@ -104,6 +106,7 @@ export function ProjectResult({
   regulations = MOCK_REGULATIONS,
   onReset,
   onRequireAuth,
+  onOpenRegisterInstaller,
 }: ProjectResultProps) {
   const isOnGrid = data.systemType === 'on_grid';
   const [liveCatalog, setLiveCatalog] = useState<CatalogEquipment[]>(catalog);
@@ -718,25 +721,13 @@ export function ProjectResult({
         </div>
       </div>
 
-      {/* CTA de Captação de Leads */}
-      <div className="no-print flex flex-col items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#062044] to-[#0B4DA2] p-6 text-white shadow-md sm:flex-row">
-        <div>
-          <h3 className="text-lg font-bold">
-            Prefere não instalar por conta própria?
-          </h3>
-          <p className="mt-1 text-sm text-slate-200">
-            Envie este dimensionamento para receber orçamento com instaladores parceiros na sua região.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsQuoteOpen(true)}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#FFA000] px-5 py-3 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
-        >
-          <Wrench className="h-4 w-4" />
-          Solicitar orçamento com instalador
-        </button>
-      </div>
+      {/* Escolha DIY vs Instaladores/Empresas da Região */}
+      <InstallerMatcher
+        state={data.state}
+        systemType={data.systemType}
+        onOpenQuoteModal={() => setIsQuoteOpen(true)}
+        onOpenRegisterInstaller={onOpenRegisterInstaller}
+      />
 
       <div className="no-print flex items-center justify-center gap-2 pb-4 text-xs text-slate-500">
         <CheckCircle2 className="h-4 w-4 text-emerald-600" />

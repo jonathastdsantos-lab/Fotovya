@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calculator,
   FolderOpen,
+  HardHat,
   Loader2,
   LogIn,
   LogOut,
@@ -27,6 +28,11 @@ import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 const AdminEquipment = lazy(() =>
   import('./components/AdminEquipment').then((m) => ({ default: m.AdminEquipment }))
 );
+const InstallerRegister = lazy(() =>
+  import('./components/InstallerRegister').then((m) => ({
+    default: m.InstallerRegister,
+  }))
+);
 const MyProjects = lazy(() =>
   import('./components/MyProjects').then((m) => ({ default: m.MyProjects }))
 );
@@ -46,7 +52,7 @@ function ViewFallback() {
   );
 }
 
-type View = 'home' | 'wizard' | 'result' | 'projects' | 'admin';
+type View = 'home' | 'wizard' | 'result' | 'projects' | 'installers' | 'admin';
 
 const DEFAULT_FORM_DATA: WizardFormData = {
   projectTitle: 'Meu Projeto Solar',
@@ -329,6 +335,19 @@ export function App() {
               Meus Projetos
             </button>
 
+            <button
+              type="button"
+              onClick={() => navigate('installers')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                view === 'installers'
+                  ? 'bg-amber-50 text-[#062044]'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <HardHat className="h-4 w-4 text-[#FFA000]" />
+              Sou Instalador
+            </button>
+
             {isAdmin && (
               <button
                 type="button"
@@ -405,6 +424,14 @@ export function App() {
               >
                 <FolderOpen className="h-4 w-4" />
                 Meus Projetos
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('installers')}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <HardHat className="h-4 w-4 text-[#FFA000]" />
+                Sou Instalador / Empresa
               </button>
               {isAdmin && (
                 <button
@@ -554,6 +581,7 @@ export function App() {
                 data={currentProjectData}
                 onReset={() => navigate('wizard')}
                 onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
+                onOpenRegisterInstaller={() => navigate('installers')}
               />
             </Suspense>
           </div>
@@ -572,6 +600,17 @@ export function App() {
                   setView('result');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {view === 'installers' && (
+          <div className="mx-auto max-w-6xl px-4 py-8">
+            <Suspense fallback={<ViewFallback />}>
+              <InstallerRegister
+                onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
+                onBackHome={() => navigate('home')}
               />
             </Suspense>
           </div>
