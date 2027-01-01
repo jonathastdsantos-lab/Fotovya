@@ -20,6 +20,7 @@ import {
 import { AuthModal } from './components/AuthModal';
 import { FotovyaLogo } from './components/FotovyaLogo';
 import { IdeaAssistant, type IdeaSuggestion } from './components/IdeaAssistant';
+import { LandingSections } from './components/LandingSections';
 import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
@@ -557,10 +558,21 @@ export function App() {
               </div>
             </section>
 
-            <IdeaAssistant
-              isAuthenticated={Boolean(user)}
-              onRequireAuth={() => openAuthModal()}
-              onStartWithSuggestion={handleStartWithSuggestion}
+            <div id="idea-assistant">
+              <IdeaAssistant
+                isAuthenticated={Boolean(user)}
+                onRequireAuth={() => openAuthModal()}
+                onStartWithSuggestion={handleStartWithSuggestion}
+              />
+            </div>
+
+            <LandingSections
+              onStartWizard={() => navigate('wizard')}
+              onGoToIdea={() => {
+                const el = document.getElementById('idea-assistant');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              onRegisterInstaller={() => navigate('installers')}
             />
           </>
         )}
