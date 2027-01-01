@@ -557,7 +557,11 @@ export function App() {
               </div>
             </section>
 
-            <IdeaAssistant onStartWithSuggestion={handleStartWithSuggestion} />
+            <IdeaAssistant
+              isAuthenticated={Boolean(user)}
+              onRequireAuth={() => openAuthModal()}
+              onStartWithSuggestion={handleStartWithSuggestion}
+            />
           </>
         )}
 

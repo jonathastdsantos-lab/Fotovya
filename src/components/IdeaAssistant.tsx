@@ -35,6 +35,8 @@ export interface IdeaSuggestion {
 }
 
 interface IdeaAssistantProps {
+  isAuthenticated: boolean;
+  onRequireAuth: () => void;
   onStartWithSuggestion: (suggestion: IdeaSuggestion) => void;
 }
 
@@ -140,7 +142,11 @@ function analyzeClientIdea(rawText: string): IdeaSuggestion {
   };
 }
 
-export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
+export function IdeaAssistant({
+  isAuthenticated,
+  onRequireAuth,
+  onStartWithSuggestion,
+}: IdeaAssistantProps) {
   const [ideaText, setIdeaText] = useState('');
   const [suggestion, setSuggestion] = useState<IdeaSuggestion | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -150,6 +156,11 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
     e.preventDefault();
     const trimmed = ideaText.trim();
     if (!trimmed) return;
+
+    if (!isAuthenticated) {
+      onRequireAuth();
+      return;
+    }
 
     setAnalyzing(true);
     setUsedAi(false);

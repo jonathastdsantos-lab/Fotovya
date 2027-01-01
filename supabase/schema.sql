@@ -5,6 +5,7 @@
 
 -- 1. TIPOS ENUMERADOS (ENUMS)
 create type public.user_role as enum ('cliente', 'admin');
+create type public.user_plan as enum ('gratuito', 'pro', 'empresa');
 create type public.system_type as enum ('on_grid', 'off_grid', 'hibrido');
 create type public.equipment_category as enum (
   'painel',
@@ -24,8 +25,25 @@ create table public.profiles (
   name text,
   email text not null unique,
   role public.user_role not null default 'cliente',
+  plan public.user_plan not null default 'gratuito',
+  ai_analyses_used integer not null default 0,
+  ai_analyses_limit integer not null default 3,
+  plan_expires_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'admin'
+  );
+$$;
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -158,6 +176,12 @@ create policy "Usuário vê próprio perfil"
 
 create policy "Usuário atualiza próprio perfil"
   on public.profiles for update using ((select auth.uid()) = id);
+
+create policy "Admin gerencia todos os perfis"
+  on public.profiles
+  for all
+  using (public.is_admin())
+  with check (public.is_admin());
 
 create policy "Usuário gerencia próprios projetos"
   on public.projects for all using ((select auth.uid()) = user_id)
