@@ -157,13 +157,15 @@ export function IdeaAssistant({
     const trimmed = ideaText.trim();
     if (!trimmed) return;
 
-    if (!isAuthenticated) {
-      onRequireAuth();
-      return;
-    }
-
     setAnalyzing(true);
     setUsedAi(false);
+
+    // Visitante deslogado recebe prévia local instantânea (sem gastar cota do Gemini)
+    if (!isAuthenticated) {
+      setSuggestion(analyzeClientIdea(trimmed));
+      setAnalyzing(false);
+      return;
+    }
 
     try {
       if (isSupabaseConfigured && supabase) {
@@ -321,76 +323,113 @@ export function IdeaAssistant({
                 <h3 className="text-xl font-bold text-[#062044]">
                   {suggestion.title}
                 </h3>
-                <p className="mt-2 text-sm text-slate-700">{suggestion.reasoning}</p>
 
-                {suggestion.detectedLoads.length > 0 && (
-                  <div className="mt-4">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Equipamentos identificados no seu relato:
-                    </span>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {suggestion.detectedLoads.map((load) => (
-                        <span
-                          key={load}
-                          className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#062044] shadow-sm ring-1 ring-slate-200"
-                        >
-                          {load}
+                {/* Detalhes completos (com blur + overlay quando não autenticado) */}
+                <div className="relative mt-3">
+                  <div
+                    className={
+                      !isAuthenticated
+                        ? 'pointer-events-none select-none blur-[6px]'
+                        : ''
+                    }
+                  >
+                    <p className="text-sm text-slate-700">
+                      {suggestion.reasoning}
+                    </p>
+
+                    {suggestion.detectedLoads.length > 0 && (
+                      <div className="mt-4">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Equipamentos identificados no seu relato:
                         </span>
-                      ))}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {suggestion.detectedLoads.map((load) => (
+                            <span
+                              key={load}
+                              className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#062044] shadow-sm ring-1 ring-slate-200"
+                            >
+                              {load}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {suggestion.estimatedMonthlyKwh != null &&
+                      suggestion.estimatedMonthlyKwh > 0 && (
+                        <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#0B4DA2] ring-1 ring-blue-200">
+                          <Sun className="h-4 w-4 text-[#FFA000]" />
+                          Consumo estimado detectado:{' '}
+                          {Math.round(suggestion.estimatedMonthlyKwh)} kWh/mês
+                        </div>
+                      )}
+
+                    {suggestion.estimatedLoads &&
+                      suggestion.estimatedLoads.length > 0 && (
+                        <div className="mt-4">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Cargas estimadas para pré-preencher a calculadora:
+                          </span>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {suggestion.estimatedLoads.map((load, idx) => (
+                              <span
+                                key={`${load.name}-${idx}`}
+                                className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-[#062044] ring-1 ring-amber-200"
+                              >
+                                {load.qty}× {load.name} ({load.watts}W •{' '}
+                                {load.hoursPerDay}h/dia)
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                    <div className="mt-5">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Próximos passos sugeridos:
+                      </span>
+                      <ul className="mt-2 space-y-2">
+                        {suggestion.nextSteps.map((step) => (
+                          <li
+                            key={step}
+                            className="flex items-start gap-2 text-sm text-slate-700"
+                          >
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFA000]" />
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                )}
 
-                {suggestion.estimatedMonthlyKwh != null && suggestion.estimatedMonthlyKwh > 0 && (
-                  <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#0B4DA2] ring-1 ring-blue-200">
-                    <Sun className="h-4 w-4 text-[#FFA000]" />
-                    Consumo estimado detectado: {Math.round(suggestion.estimatedMonthlyKwh)} kWh/mês
+                    <button
+                      type="button"
+                      onClick={() => onStartWithSuggestion(suggestion)}
+                      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-5 py-2.5 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
+                    >
+                      Levar para a Calculadora Solar
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
-                )}
 
-                {suggestion.estimatedLoads && suggestion.estimatedLoads.length > 0 && (
-                  <div className="mt-4">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Cargas estimadas para pré-preencher a calculadora:
-                    </span>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {suggestion.estimatedLoads.map((load, idx) => (
-                        <span
-                          key={`${load.name}-${idx}`}
-                          className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-[#062044] ring-1 ring-amber-200"
-                        >
-                          {load.qty}× {load.name} ({load.watts}W • {load.hoursPerDay}h/dia)
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-5">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Próximos passos sugeridos:
-                  </span>
-                  <ul className="mt-2 space-y-2">
-                    {suggestion.nextSteps.map((step) => (
-                      <li
-                        key={step}
-                        className="flex items-start gap-2 text-sm text-slate-700"
+                  {/* Overlay de Login quando não autenticado */}
+                  {!isAuthenticated && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/70 p-6 text-center backdrop-blur-[2px]">
+                      <h4 className="text-lg font-bold text-[#062044]">
+                        Sua análise está pronta!
+                      </h4>
+                      <p className="mt-1 max-w-md text-xs text-slate-600">
+                        Crie sua conta gratuita ou faça login para desbloquear a consultoria completa, lista de equipamentos e levar os dados direto para a calculadora.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onRequireAuth}
+                        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#062044] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-[#0B4DA2]"
                       >
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFA000]" />
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </ul>
+                        Entrar ou Criar Conta Grátis
+                      </button>
+                    </div>
+                  )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => onStartWithSuggestion(suggestion)}
-                  className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-5 py-2.5 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
-                >
-                  Levar para a Calculadora Solar
-                  <ArrowRight className="h-4 w-4" />
-                </button>
               </div>
             );
           })()}
