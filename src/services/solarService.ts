@@ -63,6 +63,60 @@ export async function getIrradiationData(state?: string) {
   return data ?? [];
 }
 
+function formatEquipmentSummary(
+  category: EquipmentCategory,
+  specs: Record<string, string | number | boolean>,
+  fallback: string
+): string {
+  const parts: string[] = [];
+
+  if (category === 'painel') {
+    if (specs.power_w) parts.push(`${specs.power_w}W`);
+    if (specs.voc) parts.push(`Voc ${specs.voc}V`);
+    if (specs.isc) parts.push(`Isc ${specs.isc}A`);
+    if (specs.efficiency) parts.push(`Ef. ${specs.efficiency}%`);
+  } else if (category === 'inversor_on_grid') {
+    if (specs.power_kw) parts.push(`${specs.power_kw} kW`);
+    if (specs.phase) parts.push(String(specs.phase));
+    if (specs.voltage) parts.push(`${specs.voltage}V`);
+    if (specs.mppt_count) parts.push(`${specs.mppt_count} MPPT`);
+  } else if (category === 'inversor_off_grid') {
+    if (specs.continuous_w) parts.push(`${specs.continuous_w}W cont.`);
+    if (specs.peak_w) parts.push(`${specs.peak_w}W pico`);
+    if (specs.battery_v) parts.push(`${specs.battery_v}V`);
+    if (specs.output_v) parts.push(`Saída ${specs.output_v}V`);
+  } else if (category === 'bateria') {
+    if (specs.voltage) parts.push(`${specs.voltage}V`);
+    if (specs.ah) parts.push(`${specs.ah}Ah`);
+    if (specs.kwh) parts.push(`${specs.kwh} kWh`);
+    if (specs.type) {
+      parts.push(specs.type === 'litio_lifepo4' ? 'LiFePO4' : 'Estacionária');
+    }
+  } else if (category === 'controlador') {
+    if (specs.max_amps) parts.push(`${specs.max_amps}A MPPT`);
+    if (specs.max_pv_v) parts.push(`Máx ${specs.max_pv_v}V PV`);
+    if (specs.battery_v) parts.push(`${specs.battery_v}V`);
+  } else if (category === 'protecao') {
+    if (specs.dps) parts.push('DPS');
+    if (specs.breaker) parts.push('Disjuntor/Seccionadora');
+    if (specs.max_v) parts.push(`Máx ${specs.max_v}V`);
+  } else if (category === 'cabo') {
+    if (specs.gauge_mm2 || specs.section_mm2) {
+      parts.push(`${specs.gauge_mm2 ?? specs.section_mm2}mm²`);
+    }
+    if (specs.voltage_v || specs.max_v) {
+      parts.push(`${specs.voltage_v ?? specs.max_v}V`);
+    }
+    if (specs.uv_resistant) parts.push('Proteção UV');
+  } else if (category === 'estrutura') {
+    if (specs.panels_per_kit) parts.push(`p/ ${specs.panels_per_kit} placas`);
+    if (specs.material) parts.push(String(specs.material));
+    if (specs.roof_type) parts.push(String(specs.roof_type));
+  }
+
+  return parts.length > 0 ? parts.join(' • ') : fallback;
+}
+
 export async function getEquipmentCatalog(
   category?: EquipmentCategory
 ): Promise<CatalogEquipment[]> {
@@ -85,17 +139,21 @@ export async function getEquipmentCatalog(
   const { data, error } = await query;
   if (error) throw new Error(`Erro ao buscar equipamentos: ${error.message}`);
 
-  return (data ?? []).map((row) => ({
-    id: row.id as string,
-    category: row.category as EquipmentCategory,
-    brand: row.brand as string,
-    model: row.model as string,
-    specs: (row.specs ?? {}) as Record<string, string | number | boolean>,
-    priceAvg: Number(row.price_avg ?? 0),
-    imageUrl: row.image_url as string | null,
-    buyUrl: row.buy_url as string | null,
-    summary: `${row.brand} ${row.model}`,
-  }));
+  return (data ?? []).map((row) => {
+    const cat = row.category as EquipmentCategory;
+    const specs = (row.specs ?? {}) as Record<string, string | number | boolean>;
+    return {
+      id: row.id as string,
+      category: cat,
+      brand: row.brand as string,
+      model: row.model as string,
+      specs,
+      priceAvg: Number(row.price_avg ?? 0),
+      imageUrl: row.image_url as string | null,
+      buyUrl: row.buy_url as string | null,
+      summary: formatEquipmentSummary(cat, specs, `${row.brand} ${row.model}`),
+    };
+  });
 }
 
 export async function getRegulationsBySystem(

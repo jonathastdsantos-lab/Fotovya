@@ -265,7 +265,9 @@ insert into public.equipment (category, brand, model, specs, price_avg) values
   ('controlador', 'Epever', 'Tracer 6415AN MPPT 60A', '{"max_amps": 60, "max_pv_v": 150, "battery_v": "12/24/36/48"}', 1350.00),
   ('bateria', 'Deye', 'SE-G5.1 Pro LiFePO4 48V 100Ah', '{"voltage": 48, "ah": 100, "kwh": 5.12, "type": "litio_lifepo4"}', 8900.00),
   ('bateria', 'Moura Solar', '12MS234 Estacionária 12V 220Ah', '{"voltage": 12, "ah": 220, "kwh": 2.64, "type": "chumbo_estacionaria"}', 1650.00),
-  ('protecao', 'Clamper', 'String Box Solar 2 Entradas 1000V', '{"dps": true, "breaker": true, "max_v": 1000}', 590.00);
+  ('protecao', 'Clamper', 'String Box Solar 2 Entradas 1000V', '{"dps": true, "breaker": true, "max_v": 1000}', 590.00),
+  ('cabo', 'Conduspar', 'Cabo Solar 6mm² (Rolo 50m Vermelho/Preto)', '{"gauge_mm2": 6, "voltage_v": 1800, "uv_resistant": true}', 480.00),
+  ('estrutura', 'Romagnole', 'Kit Estrutura Alumínio (p/ 4 placas)', '{"panels_per_kit": 4, "material": "Alumínio anodizado"}', 720.00);
 
 insert into public.regulations (system_type, title, summary, source_url) values
   ('on_grid', 'Lei 14.300 (Marco Legal da GD)', 'Define as regras de compensação de energia (créditos solares) e transição de cobrança do Fio B para sistemas conectados à rede.', 'https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14300.htm'),

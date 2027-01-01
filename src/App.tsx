@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   BookOpen,
   Calculator,
   FolderOpen,
+  Loader2,
   LogIn,
   LogOut,
   Menu,
@@ -15,15 +16,35 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { AdminEquipment } from './components/AdminEquipment';
 import { AuthModal } from './components/AuthModal';
 import { FotovyaLogo } from './components/FotovyaLogo';
 import { IdeaAssistant, type IdeaSuggestion } from './components/IdeaAssistant';
-import { MyProjects, type SavedProject } from './components/MyProjects';
-import { ProjectResult } from './components/ProjectResult';
-import { SolarWizard, type WizardFormData } from './components/SolarWizard';
+import type { SavedProject } from './components/MyProjects';
+import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
+
+const AdminEquipment = lazy(() =>
+  import('./components/AdminEquipment').then((m) => ({ default: m.AdminEquipment }))
+);
+const MyProjects = lazy(() =>
+  import('./components/MyProjects').then((m) => ({ default: m.MyProjects }))
+);
+const ProjectResult = lazy(() =>
+  import('./components/ProjectResult').then((m) => ({ default: m.ProjectResult }))
+);
+const SolarWizard = lazy(() =>
+  import('./components/SolarWizard').then((m) => ({ default: m.SolarWizard }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="flex flex-col items-center justify-center py-24 text-slate-500">
+      <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#0B4DA2]" />
+      <p className="text-sm font-medium">Carregando...</p>
+    </div>
+  );
+}
 
 type View = 'home' | 'wizard' | 'result' | 'projects' | 'admin';
 
@@ -513,46 +534,54 @@ export function App() {
 
         {view === 'wizard' && (
           <div className="mx-auto max-w-6xl px-4 py-8">
-            <SolarWizard
-              initialData={currentProjectData}
-              onComplete={(resultData) => {
-                setCurrentProjectData(resultData);
-                setView('result');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <SolarWizard
+                initialData={currentProjectData}
+                onComplete={(resultData) => {
+                  setCurrentProjectData(resultData);
+                  setView('result');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
         {view === 'result' && (
           <div className="mx-auto max-w-6xl px-4 py-8">
-            <ProjectResult
-              data={currentProjectData}
-              onReset={() => navigate('wizard')}
-              onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <ProjectResult
+                data={currentProjectData}
+                onReset={() => navigate('wizard')}
+                onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
+              />
+            </Suspense>
           </div>
         )}
 
         {view === 'projects' && (
           <div className="mx-auto max-w-6xl px-4 py-8">
-            <MyProjects
-              onNewProject={() => {
-                setCurrentProjectData(DEFAULT_FORM_DATA);
-                navigate('wizard');
-              }}
-              onOpenProject={(project: SavedProject) => {
-                setCurrentProjectData(savedProjectToFormData(project));
-                setView('result');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <MyProjects
+                onNewProject={() => {
+                  setCurrentProjectData(DEFAULT_FORM_DATA);
+                  navigate('wizard');
+                }}
+                onOpenProject={(project: SavedProject) => {
+                  setCurrentProjectData(savedProjectToFormData(project));
+                  setView('result');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
         {view === 'admin' && isAdmin && (
           <div className="mx-auto max-w-6xl px-4 py-8">
-            <AdminEquipment />
+            <Suspense fallback={<ViewFallback />}>
+              <AdminEquipment />
+            </Suspense>
           </div>
         )}
       </main>
