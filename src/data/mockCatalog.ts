@@ -298,6 +298,8 @@ export interface RecommendedBomItem {
   qty: number;
   unitPrice: number;
   totalPrice: number;
+  imageUrl?: string | null;
+  buyUrl?: string | null;
   notes?: string;
 }
 
@@ -335,6 +337,8 @@ export function buildOnGridBom(
       qty: params.panelCount,
       unitPrice: panel.priceAvg,
       totalPrice: panel.priceAvg * params.panelCount,
+      imageUrl: panel.imageUrl,
+      buyUrl: panel.buyUrl,
       notes: `${((params.panelCount * Number(panel.specs.power_w || params.panelPowerWatts)) / 1000).toFixed(2)} kWp instalados`,
     });
   }
@@ -362,6 +366,8 @@ export function buildOnGridBom(
       qty,
       unitPrice: chosenInverter.priceAvg,
       totalPrice: chosenInverter.priceAvg * qty,
+      imageUrl: chosenInverter.imageUrl,
+      buyUrl: chosenInverter.buyUrl,
       notes: qty > 1 ? 'Combinação em paralelo para atender a potência.' : 'Compatível com overloading calculado.',
     });
   }
@@ -379,6 +385,8 @@ export function buildOnGridBom(
       qty,
       unitPrice: stringBox.priceAvg,
       totalPrice: stringBox.priceAvg * qty,
+      imageUrl: stringBox.imageUrl,
+      buyUrl: stringBox.buyUrl,
       notes: 'Proteção obrigatória contra surtos CC e seccionamento.',
     });
   }
@@ -396,6 +404,8 @@ export function buildOnGridBom(
       qty,
       unitPrice: cable.priceAvg,
       totalPrice: cable.priceAvg * qty,
+      imageUrl: cable.imageUrl,
+      buyUrl: cable.buyUrl,
       notes: 'Considerar conectores MC4 originais nas emendas.',
     });
   }
@@ -413,6 +423,8 @@ export function buildOnGridBom(
       qty,
       unitPrice: structure.priceAvg,
       totalPrice: structure.priceAvg * qty,
+      imageUrl: structure.imageUrl,
+      buyUrl: structure.buyUrl,
       notes: `Adaptado para fixação em ${ROOF_TYPE_LABELS[params.roofType].label.toLowerCase()}.`,
     });
   }
@@ -448,6 +460,8 @@ export function buildOffGridBom(
       qty: params.panelCount,
       unitPrice: panel.priceAvg,
       totalPrice: panel.priceAvg * params.panelCount,
+      imageUrl: panel.imageUrl,
+      buyUrl: panel.buyUrl,
       notes: `${params.panelCount * Number(panel.specs.power_w || params.panelPowerWatts)} Wp de geração`,
     });
   }
@@ -480,6 +494,8 @@ export function buildOffGridBom(
       qty: totalBatteries,
       unitPrice: chosenBattery.priceAvg,
       totalPrice: chosenBattery.priceAvg * totalBatteries,
+      imageUrl: chosenBattery.imageUrl,
+      buyUrl: chosenBattery.buyUrl,
       notes:
         seriesCount > 1
           ? `${seriesCount} em série × ${parallelStrings} em paralelo (${params.batteryVoltage}V).`
@@ -511,6 +527,8 @@ export function buildOffGridBom(
       qty,
       unitPrice: chosenController.priceAvg,
       totalPrice: chosenController.priceAvg * qty,
+      imageUrl: chosenController.imageUrl,
+      buyUrl: chosenController.buyUrl,
       notes: `Corrente mínima calculada: ${params.minControllerAmps}A (com margem de 25%).`,
     });
   }
@@ -543,6 +561,8 @@ export function buildOffGridBom(
       qty: 1,
       unitPrice: chosenInverter.priceAvg,
       totalPrice: chosenInverter.priceAvg,
+      imageUrl: chosenInverter.imageUrl,
+      buyUrl: chosenInverter.buyUrl,
       notes: `Verifique compatibilidade com tensão do banco (${params.batteryVoltage}V) e pico de ${params.minInverterPeakWatts}W.`,
     });
   }
@@ -559,6 +579,8 @@ export function buildOffGridBom(
       qty: 1,
       unitPrice: stringBox.priceAvg,
       totalPrice: stringBox.priceAvg,
+      imageUrl: stringBox.imageUrl,
+      buyUrl: stringBox.buyUrl,
       notes: 'Adicionar também disjuntor/fusível NH entre bateria e inversor.',
     });
   }
@@ -576,6 +598,8 @@ export function buildOffGridBom(
       qty,
       unitPrice: cable.priceAvg,
       totalPrice: cable.priceAvg * qty,
+      imageUrl: cable.imageUrl,
+      buyUrl: cable.buyUrl,
       notes: 'Para baterias, usar cabos flexíveis de maior bitola (25–50mm²).',
     });
   }
@@ -593,6 +617,8 @@ export function buildOffGridBom(
       qty,
       unitPrice: structure.priceAvg,
       totalPrice: structure.priceAvg * qty,
+      imageUrl: structure.imageUrl,
+      buyUrl: structure.buyUrl,
       notes: `Estrutura indicada para ${ROOF_TYPE_LABELS[params.roofType].label.toLowerCase()}.`,
     });
   }

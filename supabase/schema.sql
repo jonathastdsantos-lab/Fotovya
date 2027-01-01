@@ -202,6 +202,47 @@ create policy "Admin gerencia todos os equipamentos"
     )
   );
 
+-- 9B. TABELA DE LEADS / SOLICITAÇÕES DE ORÇAMENTO
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete set null,
+  name text not null,
+  phone text not null,
+  email text,
+  city text,
+  state char(2),
+  system_type public.system_type not null,
+  recommended_kwp numeric(8,2),
+  daily_wh numeric(10,2),
+  estimated_cost numeric(12,2),
+  notes text,
+  status text not null default 'novo',
+  created_at timestamptz not null default now()
+);
+
+alter table public.leads enable row level security;
+
+create policy "Qualquer pessoa pode enviar solicitação de orçamento"
+  on public.leads
+  for insert
+  with check (true);
+
+create policy "Admin gerencia todos os leads"
+  on public.leads
+  for all
+  using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  );
+
 -- 10. DADOS INICIAIS (SEED)
 insert into public.irradiation_data (state, city, hsp_avg) values
   ('RJ', 'Média Estadual', 4.70),

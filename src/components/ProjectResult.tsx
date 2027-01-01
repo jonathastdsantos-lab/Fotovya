@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  ShoppingCart,
   Sun,
   Wrench,
   Zap,
@@ -50,6 +51,7 @@ import {
   calculateOnGridFinancials,
   getAvailabilityCostKwh,
 } from '../utils/solarCalculator';
+import { QuoteRequestModal } from './QuoteRequestModal';
 import { ShareWhatsAppButton } from './ShareWhatsAppButton';
 import type { WizardFormData } from './SolarWizard';
 
@@ -109,6 +111,7 @@ export function ProjectResult({
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -590,9 +593,17 @@ export function ProjectResult({
               key={item.id}
               className="flex gap-3.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                <CategoryIcon category={item.category} />
-              </div>
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover shadow-sm ring-1 ring-slate-200"
+                />
+              ) : (
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+                  <CategoryIcon category={item.category} />
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -609,11 +620,24 @@ export function ProjectResult({
                 {item.notes && (
                   <p className="mt-1.5 text-xs font-medium text-blue-700">{item.notes}</p>
                 )}
-                <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2 text-xs">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-xs">
                   <span className="text-slate-500">Unit.: {BRL.format(item.unitPrice)}</span>
-                  <span className="font-bold text-slate-900">
-                    Total: {BRL.format(item.totalPrice)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold text-slate-900">
+                      Total: {BRL.format(item.totalPrice)}
+                    </span>
+                    {item.buyUrl && (
+                      <a
+                        href={item.buyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="no-print inline-flex items-center gap-1 rounded-lg bg-[#0B4DA2] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#062044]"
+                      >
+                        <ShoppingCart className="h-3 w-3" />
+                        Ver oferta
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -694,10 +718,48 @@ export function ProjectResult({
         </div>
       </div>
 
+      {/* CTA de Captação de Leads */}
+      <div className="no-print flex flex-col items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#062044] to-[#0B4DA2] p-6 text-white shadow-md sm:flex-row">
+        <div>
+          <h3 className="text-lg font-bold">
+            Prefere não instalar por conta própria?
+          </h3>
+          <p className="mt-1 text-sm text-slate-200">
+            Envie este dimensionamento para receber orçamento com instaladores parceiros na sua região.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsQuoteOpen(true)}
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#FFA000] px-5 py-3 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
+        >
+          <Wrench className="h-4 w-4" />
+          Solicitar orçamento com instalador
+        </button>
+      </div>
+
       <div className="no-print flex items-center justify-center gap-2 pb-4 text-xs text-slate-500">
         <CheckCircle2 className="h-4 w-4 text-emerald-600" />
         Projeto calculado com fórmulas de referência. Sempre valide com um engenheiro ou técnico habilitado antes da compra.
       </div>
+
+      <QuoteRequestModal
+        isOpen={isQuoteOpen}
+        onClose={() => setIsQuoteOpen(false)}
+        systemType={data.systemType}
+        state={data.state}
+        city={data.city}
+        recommendedKwp={
+          isOnGrid
+            ? onGridResult?.actualKwp
+            : offGridResult
+              ? Number((offGridResult.actualPanelsWp / 1000).toFixed(2))
+              : undefined
+        }
+        dailyWh={!isOnGrid ? offGridResult?.dailyWh : undefined}
+        estimatedCost={totalEstimatedCost}
+        initialNotes={data.clientNotes}
+      />
     </div>
   );
 }

@@ -215,3 +215,36 @@ export async function deleteSolarProject(projectId: string) {
   const { error } = await supabase.from('projects').delete().eq('id', projectId);
   if (error) throw new Error(`Erro ao excluir projeto: ${error.message}`);
 }
+
+export interface QuoteLeadPayload {
+  name: string;
+  phone: string;
+  email?: string;
+  city?: string;
+  state: string;
+  system_type: SystemType | 'hibrido';
+  recommended_kwp?: number;
+  daily_wh?: number;
+  estimated_cost?: number;
+  notes?: string;
+}
+
+export async function submitQuoteLead(payload: QuoteLeadPayload) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase não configurado. Verifique o arquivo .env.');
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { error } = await supabase.from('leads').insert({
+    ...payload,
+    user_id: user?.id ?? null,
+    status: 'novo',
+  });
+
+  if (error) {
+    throw new Error(`Erro ao enviar solicitação: ${error.message}`);
+  }
+}
