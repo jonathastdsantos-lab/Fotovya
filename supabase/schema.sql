@@ -1,0 +1,232 @@
+-- ============================================================
+-- SolarPlan — Schema PostgreSQL para Supabase
+-- Execute este script no SQL Editor do seu projeto Supabase
+-- ============================================================
+
+-- 1. TIPOS ENUMERADOS (ENUMS)
+create type public.user_role as enum ('cliente', 'admin');
+create type public.system_type as enum ('on_grid', 'off_grid', 'hibrido');
+create type public.equipment_category as enum (
+  'painel',
+  'inversor_on_grid',
+  'inversor_off_grid',
+  'bateria',
+  'controlador',
+  'protecao',
+  'cabo',
+  'estrutura'
+);
+create type public.project_status as enum ('rascunho', 'calculado', 'aprovado', 'concluido');
+
+-- 2. TABELA DE PERFIS (Integrada ao auth.users)
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  name text,
+  email text not null unique,
+  role public.user_role not null default 'cliente',
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, name, email)
+  values (new.id, new.raw_user_meta_data->>'name', new.email);
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 3. TABELA DE IRRADIAÇÃO SOLAR (HSP por estado/cidade)
+create table public.irradiation_data (
+  id bigserial primary key,
+  state char(2) not null,
+  city text,
+  ibge_code text,
+  hsp_avg numeric(4,2) not null,
+  created_at timestamptz not null default now()
+);
+
+create index idx_irradiation_state on public.irradiation_data(state);
+
+-- 4. TABELA DE EQUIPAMENTOS (Catálogo flexível com JSONB)
+create table public.equipment (
+  id uuid primary key default gen_random_uuid(),
+  category public.equipment_category not null,
+  brand text not null,
+  model text not null,
+  specs jsonb not null default '{}'::jsonb,
+  price_avg numeric(12,2) not null default 0,
+  image_url text,
+  buy_url text,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create index idx_equipment_category on public.equipment(category);
+
+-- 5. TABELA DE PROJETOS
+create table public.projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null default 'Novo Projeto Solar',
+  system_type public.system_type not null,
+  state char(2) not null,
+  city text,
+  hsp_used numeric(4,2) not null,
+  phase text,
+  voltage integer,
+  roof_type text,
+  monthly_kwh numeric(10,2),
+  daily_wh numeric(10,2),
+  autonomy_days integer,
+  battery_voltage integer,
+  battery_type text,
+  recommended_kwp numeric(8,2),
+  estimated_cost numeric(12,2),
+  status public.project_status not null default 'calculado',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_projects_user_id on public.projects(user_id);
+
+-- 6. TABELA DE CARGAS DO PROJETO (Essencial para Off-Grid)
+create table public.project_loads (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  appliance_name text not null,
+  qty integer not null default 1 check (qty > 0),
+  watts numeric(8,2) not null check (watts > 0),
+  hours_per_day numeric(5,2) not null check (hours_per_day >= 0),
+  surge_factor numeric(4,2) not null default 1.0,
+  simultaneous boolean not null default true
+);
+
+create index idx_project_loads_project_id on public.project_loads(project_id);
+
+-- 7. TABELA DE ITENS DO PROJETO (Lista de compras / BOM)
+create table public.project_items (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  equipment_id uuid references public.equipment(id) on delete set null,
+  item_label text not null,
+  qty integer not null default 1 check (qty > 0),
+  unit_price numeric(12,2) not null default 0,
+  notes text
+);
+
+create index idx_project_items_project_id on public.project_items(project_id);
+
+-- 8. TABELA DE LEGISLAÇÃO E NORMAS TÉCNICAS
+create table public.regulations (
+  id bigserial primary key,
+  system_type public.system_type not null,
+  title text not null,
+  summary text not null,
+  source_url text,
+  updated_at timestamptz not null default now()
+);
+
+-- 9. ROW LEVEL SECURITY (RLS)
+alter table public.profiles enable row level security;
+alter table public.irradiation_data enable row level security;
+alter table public.equipment enable row level security;
+alter table public.projects enable row level security;
+alter table public.project_loads enable row level security;
+alter table public.project_items enable row level security;
+alter table public.regulations enable row level security;
+
+create policy "Irradiação pública para leitura"
+  on public.irradiation_data for select using (true);
+
+create policy "Equipamentos ativos públicos para leitura"
+  on public.equipment for select using (active = true);
+
+create policy "Legislação pública para leitura"
+  on public.regulations for select using (true);
+
+create policy "Usuário vê próprio perfil"
+  on public.profiles for select using ((select auth.uid()) = id);
+
+create policy "Usuário atualiza próprio perfil"
+  on public.profiles for update using ((select auth.uid()) = id);
+
+create policy "Usuário gerencia próprios projetos"
+  on public.projects for all using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "Usuário gerencia cargas dos próprios projetos"
+  on public.project_loads for all
+  using (exists (
+    select 1 from public.projects p
+    where p.id = project_loads.project_id and p.user_id = (select auth.uid())
+  ))
+  with check (exists (
+    select 1 from public.projects p
+    where p.id = project_loads.project_id and p.user_id = (select auth.uid())
+  ));
+
+create policy "Usuário gerencia itens dos próprios projetos"
+  on public.project_items for all
+  using (exists (
+    select 1 from public.projects p
+    where p.id = project_items.project_id and p.user_id = (select auth.uid())
+  ))
+  with check (exists (
+    select 1 from public.projects p
+    where p.id = project_items.project_id and p.user_id = (select auth.uid())
+  ));
+
+-- Admin: gerenciamento completo do catálogo de equipamentos
+create policy "Admin gerencia todos os equipamentos"
+  on public.equipment
+  for all
+  using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
+    )
+  );
+
+-- 10. DADOS INICIAIS (SEED)
+insert into public.irradiation_data (state, city, hsp_avg) values
+  ('RJ', 'Média Estadual', 4.70),
+  ('SP', 'Média Estadual', 4.55),
+  ('MG', 'Média Estadual', 5.15),
+  ('BA', 'Média Estadual', 5.65),
+  ('CE', 'Média Estadual', 5.75),
+  ('PE', 'Média Estadual', 5.55),
+  ('GO', 'Média Estadual', 5.25),
+  ('DF', 'Brasília', 5.30),
+  ('PR', 'Média Estadual', 4.35),
+  ('RS', 'Média Estadual', 4.20);
+
+insert into public.equipment (category, brand, model, specs, price_avg) values
+  ('painel', 'Canadian Solar', 'HiKu6 550W Mono PERC', '{"power_w": 550, "voc": 49.8, "isc": 14.0}', 680.00),
+  ('painel', 'Jinko Solar', 'Tiger Neo 580W N-Type', '{"power_w": 580, "voc": 51.2, "isc": 14.4}', 760.00),
+  ('inversor_on_grid', 'Deye', 'SUN-3K-G04 (3kW)', '{"power_kw": 3.0, "phase": "monofasico", "voltage": 220}', 2450.00),
+  ('inversor_on_grid', 'Growatt', 'MIN 5000TL-X (5kW)', '{"power_kw": 5.0, "phase": "monofasico", "voltage": 220}', 3900.00),
+  ('inversor_off_grid', 'Epever', 'IPower Plus 3000W 48V', '{"continuous_w": 3000, "peak_w": 6000, "battery_v": 48, "output_v": 220}', 2600.00),
+  ('controlador', 'Epever', 'Tracer 6415AN MPPT 60A', '{"max_amps": 60, "max_pv_v": 150, "battery_v": "12/24/36/48"}', 1350.00),
+  ('bateria', 'Deye', 'SE-G5.1 Pro LiFePO4 48V 100Ah', '{"voltage": 48, "ah": 100, "kwh": 5.12, "type": "litio_lifepo4"}', 8900.00),
+  ('bateria', 'Moura Solar', '12MS234 Estacionária 12V 220Ah', '{"voltage": 12, "ah": 220, "kwh": 2.64, "type": "chumbo_estacionaria"}', 1650.00),
+  ('protecao', 'Clamper', 'String Box Solar 2 Entradas 1000V', '{"dps": true, "breaker": true, "max_v": 1000}', 590.00);
+
+insert into public.regulations (system_type, title, summary, source_url) values
+  ('on_grid', 'Lei 14.300 (Marco Legal da GD)', 'Define as regras de compensação de energia (créditos solares) e transição de cobrança do Fio B para sistemas conectados à rede.', 'https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14300.htm'),
+  ('on_grid', 'Homologação na Concessionária', 'Sistemas on-grid exigem parecer de acesso, projeto assinado por responsável técnico (ART/TRT) e troca do medidor bidirecional.', null),
+  ('off_grid', 'Normas de Segurança (NBR 16690)', 'Estabelece requisitos para instalações elétricas de arranjos fotovoltaicos, incluindo aterramento, seccionamento CC e proteção contra surtos (DPS).', null),
+  ('off_grid', 'Dispensa de Homologação na Rede', 'Sistemas 100% isolados da concessionária não precisam de parecer de acesso nem troca de medidor, mas seguem boas práticas de segurança elétrica.', null);

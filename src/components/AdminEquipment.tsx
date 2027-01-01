@@ -1,0 +1,602 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  Power,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
+import type { EquipmentCategory } from '../data/mockCatalog';
+
+interface EquipmentAdminRow {
+  id: string;
+  category: EquipmentCategory;
+  brand: string;
+  model: string;
+  specs: Record<string, unknown>;
+  price_avg: number;
+  image_url: string | null;
+  buy_url: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+const CATEGORY_OPTIONS: Array<{ value: EquipmentCategory; label: string }> = [
+  { value: 'painel', label: 'Painel Solar' },
+  { value: 'inversor_on_grid', label: 'Inversor On-Grid' },
+  { value: 'inversor_off_grid', label: 'Inversor Off-Grid' },
+  { value: 'bateria', label: 'Bateria' },
+  { value: 'controlador', label: 'Controlador MPPT/PWM' },
+  { value: 'protecao', label: 'Proteção / String Box' },
+  { value: 'cabo', label: 'Cabo Solar' },
+  { value: 'estrutura', label: 'Estrutura de Fixação' },
+];
+
+const SPEC_TEMPLATES: Record<EquipmentCategory, Record<string, unknown>> = {
+  painel: { power_w: 550, voc: 49.8, isc: 14.0 },
+  inversor_on_grid: { power_kw: 3.0, phase: 'monofasico', voltage: 220 },
+  inversor_off_grid: { continuous_w: 3000, peak_w: 6000, battery_v: 48, output_v: 220 },
+  bateria: { voltage: 48, ah: 100, kwh: 5.12, type: 'litio_lifepo4' },
+  controlador: { max_amps: 60, max_pv_v: 150, battery_v: '12/24/36/48' },
+  protecao: { dps: true, breaker: true, max_v: 1000 },
+  cabo: { section_mm2: 6, color: 'preto/vermelho', max_v: 1500 },
+  estrutura: { roof_type: 'ceramico', panels_per_kit: 4 },
+};
+
+export function AdminEquipment() {
+  const [items, setItems] = useState<EquipmentAdminRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'todos' | EquipmentCategory>('todos');
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [category, setCategory] = useState<EquipmentCategory>('painel');
+  const [brand, setBrand] = useState('');
+  const [model, setModel] = useState('');
+  const [priceAvg, setPriceAvg] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [buyUrl, setBuyUrl] = useState('');
+  const [specsText, setSpecsText] = useState(
+    JSON.stringify(SPEC_TEMPLATES.painel, null, 2)
+  );
+  const [active, setActive] = useState(true);
+
+  const loadItems = async () => {
+    if (!supabase) {
+      setError('Supabase não configurado. Verifique o arquivo .env.');
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('equipment')
+        .select('*')
+        .order('category', { ascending: true })
+        .order('brand', { ascending: true });
+
+      if (fetchError) throw fetchError;
+      setItems((data ?? []) as EquipmentAdminRow[]);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Erro ao carregar equipamentos.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadItems();
+  }, []);
+
+  const flashSuccess = (msg: string) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(null), 3500);
+  };
+
+  const openCreateModal = () => {
+    setEditingId(null);
+    setCategory('painel');
+    setBrand('');
+    setModel('');
+    setPriceAvg('');
+    setImageUrl('');
+    setBuyUrl('');
+    setSpecsText(JSON.stringify(SPEC_TEMPLATES.painel, null, 2));
+    setActive(true);
+    setError(null);
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (item: EquipmentAdminRow) => {
+    setEditingId(item.id);
+    setCategory(item.category);
+    setBrand(item.brand);
+    setModel(item.model);
+    setPriceAvg(String(item.price_avg));
+    setImageUrl(item.image_url ?? '');
+    setBuyUrl(item.buy_url ?? '');
+    setSpecsText(JSON.stringify(item.specs ?? {}, null, 2));
+    setActive(item.active);
+    setError(null);
+    setIsModalOpen(true);
+  };
+
+  const handleCategoryChange = (newCat: EquipmentCategory) => {
+    setCategory(newCat);
+    if (!editingId) {
+      setSpecsText(JSON.stringify(SPEC_TEMPLATES[newCat], null, 2));
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!supabase) {
+      setError('Supabase não configurado.');
+      return;
+    }
+
+    let parsedSpecs: Record<string, unknown> = {};
+    try {
+      parsedSpecs = JSON.parse(specsText || '{}') as Record<string, unknown>;
+    } catch {
+      setError('O campo de Especificações Técnicas (JSON) contém um erro de sintaxe.');
+      return;
+    }
+
+    const numericPrice = Number(priceAvg.replace(',', '.'));
+    if (Number.isNaN(numericPrice) || numericPrice < 0) {
+      setError('Informe um preço médio válido.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        category,
+        brand: brand.trim(),
+        model: model.trim(),
+        price_avg: numericPrice,
+        image_url: imageUrl.trim() || null,
+        buy_url: buyUrl.trim() || null,
+        specs: parsedSpecs,
+        active,
+      };
+
+      if (editingId) {
+        const { error: updateError } = await supabase
+          .from('equipment')
+          .update(payload)
+          .eq('id', editingId);
+
+        if (updateError) throw updateError;
+        flashSuccess('Equipamento atualizado com sucesso!');
+      } else {
+        const { error: insertError } = await supabase
+          .from('equipment')
+          .insert(payload);
+
+        if (insertError) throw insertError;
+        flashSuccess('Equipamento cadastrado com sucesso!');
+      }
+
+      setIsModalOpen(false);
+      await loadItems();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao salvar. Verifique se sua conta possui permissão de admin.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (item: EquipmentAdminRow) => {
+    if (!supabase) return;
+    setError(null);
+    try {
+      const { error: updateError } = await supabase
+        .from('equipment')
+        .update({ active: !item.active })
+        .eq('id', item.id);
+
+      if (updateError) throw updateError;
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, active: !row.active } : row
+        )
+      );
+      flashSuccess(
+        item.active ? 'Equipamento desativado.' : 'Equipamento ativado.'
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro ao alterar status.');
+    }
+  };
+
+  const handleDelete = async (item: EquipmentAdminRow) => {
+    if (!supabase) return;
+    const ok = window.confirm(
+      `Excluir definitivamente "${item.brand} ${item.model}"? Para apenas ocultar do catálogo, prefira desativar.`
+    );
+    if (!ok) return;
+
+    setError(null);
+    try {
+      const { error: deleteError } = await supabase
+        .from('equipment')
+        .delete()
+        .eq('id', item.id);
+
+      if (deleteError) throw deleteError;
+      setItems((prev) => prev.filter((row) => row.id !== item.id));
+      flashSuccess('Equipamento excluído.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Erro ao excluir equipamento.'
+      );
+    }
+  };
+
+  const filteredItems = items.filter((item) => {
+    const matchesCat =
+      categoryFilter === 'todos' || item.category === categoryFilter;
+    const term = search.trim().toLowerCase();
+    const matchesSearch =
+      !term ||
+      item.brand.toLowerCase().includes(term) ||
+      item.model.toLowerCase().includes(term);
+    return matchesCat && matchesSearch;
+  });
+
+  const getCategoryLabel = (cat: EquipmentCategory) =>
+    CATEGORY_OPTIONS.find((opt) => opt.value === cat)?.label ?? cat;
+
+  return (
+    <section className="mx-auto w-full max-w-6xl">
+      {/* Cabeçalho Fotovya */}
+      <div className="mb-6 flex flex-col gap-4 rounded-2xl bg-fotovya-navy p-6 text-white sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wider text-fotovya-solar">
+            Painel Administrativo • Fotovya
+          </span>
+          <h1 className="mt-1 text-2xl font-bold">Catálogo de Equipamentos</h1>
+          <p className="mt-1 text-sm text-slate-300">
+            Cadastre, edite preços médios e controle os itens recomendados pela plataforma.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-fotovya-solar px-4 py-2.5 text-sm font-bold text-fotovya-navy transition hover:bg-fotovya-amber"
+        >
+          <Plus className="h-4 w-4" />
+          Novo Equipamento
+        </button>
+      </div>
+
+      {/* Feedbacks */}
+      {successMsg && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {error && !isModalOpen && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Barra de busca e filtro */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por marca ou modelo..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-fotovya-blue focus:ring-2 focus:ring-blue-100"
+          />
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) =>
+            setCategoryFilter(e.target.value as 'todos' | EquipmentCategory)
+          }
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-fotovya-blue"
+        >
+          <option value="todos">Todas as categorias</option>
+          {CATEGORY_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Tabela */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 text-slate-500">
+          <Loader2 className="mb-3 h-7 w-7 animate-spin text-fotovya-blue" />
+          <p className="text-sm font-medium">Carregando catálogo...</p>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
+          <Package className="mb-3 h-8 w-8 text-slate-400" />
+          <p className="text-sm font-medium text-slate-700">
+            Nenhum equipamento encontrado.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Equipamento</th>
+                <th className="px-4 py-3 font-semibold">Categoria</th>
+                <th className="px-4 py-3 font-semibold">Preço médio</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 text-right font-semibold">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredItems.map((item) => (
+                <tr key={item.id} className="transition hover:bg-slate-50/70">
+                  <td className="px-4 py-3.5">
+                    <div className="font-semibold text-fotovya-navy">
+                      {item.brand}
+                    </div>
+                    <div className="text-xs text-slate-500">{item.model}</div>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-fotovya-blue">
+                      {getCategoryLabel(item.category)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 font-medium text-slate-900">
+                    {Number(item.price_avg).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        item.active
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {item.active ? 'Ativo' : 'Inativo'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        title="Editar"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:border-fotovya-blue hover:bg-blue-50 hover:text-fotovya-blue"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(item)}
+                        title={item.active ? 'Desativar' : 'Ativar'}
+                        className={`rounded-lg border border-slate-200 p-1.5 transition ${
+                          item.active
+                            ? 'text-amber-600 hover:border-amber-300 hover:bg-amber-50'
+                            : 'text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50'
+                        }`}
+                      >
+                        <Power className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        title="Excluir"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Modal de Cadastro / Edição */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-fotovya-navy/60 p-4 backdrop-blur-sm">
+          <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Fechar"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <h2 className="mb-1 text-xl font-bold text-fotovya-navy">
+              {editingId ? 'Editar Equipamento' : 'Novo Equipamento'}
+            </h2>
+            <p className="mb-5 text-xs text-slate-500">
+              Preencha os dados para exibição nas recomendações da Fotovya.
+            </p>
+
+            {error && (
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSave} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Categoria
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      handleCategoryChange(e.target.value as EquipmentCategory)
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                  >
+                    {CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Preço médio (R$)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={priceAvg}
+                    onChange={(e) => setPriceAvg(e.target.value)}
+                    placeholder="Ex: 680.00"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Marca
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="Ex: Canadian Solar"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Modelo
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="Ex: HiKu6 550W Mono"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  URL da Imagem (opcional)
+                </label>
+                <input
+                  type="url"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Link de Compra / Afiliado (opcional)
+                </label>
+                <input
+                  type="url"
+                  value={buyUrl}
+                  onChange={(e) => setBuyUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Especificações Técnicas (JSON)
+                </label>
+                <textarea
+                  rows={5}
+                  value={specsText}
+                  onChange={(e) => setSpecsText(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-900 p-3 font-mono text-xs text-amber-300 outline-none focus:border-fotovya-solar"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-fotovya-blue"
+                />
+                Equipamento ativo no catálogo público
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-fotovya-blue px-5 py-2 text-sm font-semibold text-white transition hover:bg-fotovya-navy disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {editingId ? 'Salvar alterações' : 'Cadastrar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

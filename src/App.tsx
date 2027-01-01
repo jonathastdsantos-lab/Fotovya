@@ -1,0 +1,556 @@
+import { useEffect, useRef, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import {
+  BookOpen,
+  Calculator,
+  FolderOpen,
+  LogIn,
+  LogOut,
+  Menu,
+  Package,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
+import { AdminEquipment } from './components/AdminEquipment';
+import { AuthModal } from './components/AuthModal';
+import { FotovyaLogo } from './components/FotovyaLogo';
+import { MyProjects, type SavedProject } from './components/MyProjects';
+import { ProjectResult } from './components/ProjectResult';
+import { SolarWizard, type WizardFormData } from './components/SolarWizard';
+import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
+import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
+
+type View = 'home' | 'wizard' | 'result' | 'projects' | 'admin';
+
+const DEFAULT_FORM_DATA: WizardFormData = {
+  projectTitle: 'Meu Projeto Solar',
+  systemType: 'on_grid',
+  state: 'SP',
+  city: '',
+  hsp: 4.55,
+  monthlyKwh: 450,
+  phase: 'bifasico',
+  voltage: 220,
+  panelPowerWatts: 550,
+  loads: [
+    {
+      id: 'preset-geladeira',
+      name: 'Geladeira Duplex',
+      qty: 1,
+      watts: 150,
+      hoursPerDay: 8,
+      surgeFactor: 4,
+      simultaneous: true,
+    },
+    {
+      id: 'preset-luz',
+      name: 'Lâmpada LED 9W',
+      qty: 12,
+      watts: 9,
+      hoursPerDay: 5,
+      surgeFactor: 1,
+      simultaneous: true,
+    },
+    {
+      id: 'preset-tv',
+      name: 'TV Smart 43"',
+      qty: 1,
+      watts: 100,
+      hoursPerDay: 5,
+      surgeFactor: 1,
+      simultaneous: true,
+    },
+    {
+      id: 'preset-roteador',
+      name: 'Modem / Roteador',
+      qty: 1,
+      watts: 15,
+      hoursPerDay: 24,
+      surgeFactor: 1,
+      simultaneous: true,
+    },
+  ],
+  autonomyDays: 1,
+  batteryVoltage: 48,
+  batteryType: 'litio_lifepo4',
+  roofType: 'ceramico',
+  hasShading: false,
+  detailLevel: 'cliente',
+};
+
+const PILLARS = [
+  { icon: Calculator, label: 'Calculadora Inteligente' },
+  { icon: Sparkles, label: 'Projetos Personalizados' },
+  { icon: ShieldCheck, label: 'Informações Confiáveis' },
+  { icon: Package, label: 'Sugestão de Equipamentos' },
+  { icon: BookOpen, label: 'Legislação e Normas' },
+];
+
+function savedProjectToFormData(project: SavedProject): WizardFormData {
+  const validSystemType =
+    project.system_type === 'off_grid' ? 'off_grid' : 'on_grid';
+  const validPhase: GridPhase =
+    project.phase === 'monofasico' ||
+    project.phase === 'bifasico' ||
+    project.phase === 'trifasico'
+      ? project.phase
+      : 'bifasico';
+  const validRoof: RoofType =
+    project.roof_type === 'ceramico' ||
+    project.roof_type === 'fibrocimento' ||
+    project.roof_type === 'metalico' ||
+    project.roof_type === 'laje' ||
+    project.roof_type === 'solo'
+      ? project.roof_type
+      : 'ceramico';
+  const validBatteryType: BatteryType =
+    project.battery_type === 'chumbo_estacionaria'
+      ? 'chumbo_estacionaria'
+      : 'litio_lifepo4';
+  const validBatteryVoltage =
+    project.battery_voltage === 12 ||
+    project.battery_voltage === 24 ||
+    project.battery_voltage === 48
+      ? project.battery_voltage
+      : 48;
+  const validAutonomy =
+    project.autonomy_days === 1 ||
+    project.autonomy_days === 2 ||
+    project.autonomy_days === 3
+      ? project.autonomy_days
+      : 1;
+
+  return {
+    projectTitle: project.title,
+    systemType: validSystemType,
+    state: project.state,
+    city: project.city ?? '',
+    hsp: Number(project.hsp_used) || 4.7,
+    monthlyKwh: Number(project.monthly_kwh) || 450,
+    phase: validPhase,
+    voltage: project.voltage === 127 ? 127 : 220,
+    panelPowerWatts: 550,
+    loads:
+      project.project_loads && project.project_loads.length > 0
+        ? project.project_loads.map((load, idx) => ({
+            id: load.id ?? `loaded-${idx}`,
+            name: load.appliance_name,
+            qty: Number(load.qty) || 1,
+            watts: Number(load.watts) || 0,
+            hoursPerDay: Number(load.hours_per_day) || 0,
+            surgeFactor: Number(load.surge_factor) || 1,
+            simultaneous: load.simultaneous ?? true,
+          }))
+        : DEFAULT_FORM_DATA.loads,
+    autonomyDays: validAutonomy,
+    batteryVoltage: validBatteryVoltage,
+    batteryType: validBatteryType,
+    roofType: validRoof,
+    hasShading: false,
+    detailLevel: 'cliente',
+  };
+}
+
+export function App() {
+  const [view, setView] = useState<View>('home');
+  const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [heroImageError, setHeroImageError] = useState(false);
+  const [currentProjectData, setCurrentProjectData] =
+    useState<WizardFormData>(DEFAULT_FORM_DATA);
+  const pendingAuthAction = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const checkUserRole = async (currentUser: User | null) => {
+      setUser(currentUser);
+      if (!currentUser || !supabase) {
+        setIsAdmin(false);
+        return;
+      }
+      const { data } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+      setIsAdmin(data?.role === 'admin');
+    };
+
+    supabase.auth.getUser().then(({ data }) => {
+      void checkUserRole(data.user ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void checkUserRole(session?.user ?? null);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const openAuthModal = (afterLogin?: () => void) => {
+    pendingAuthAction.current = afterLogin ?? null;
+    setIsAuthOpen(true);
+    setMobileMenuOpen(false);
+  };
+
+  const handleAuthSuccess = () => {
+    const action = pendingAuthAction.current;
+    pendingAuthAction.current = null;
+    if (action) {
+      action();
+    }
+  };
+
+  const handleLogout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setUser(null);
+    setIsAdmin(false);
+    setView('home');
+    setMobileMenuOpen(false);
+  };
+
+  const navigate = (target: View) => {
+    if (target === 'projects' && !user) {
+      openAuthModal(() => setView('projects'));
+      return;
+    }
+    setView(target);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const displayName =
+    (user?.user_metadata?.name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    'Usuário';
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      {/* Navbar principal (oculta na impressão PDF) */}
+      <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+          {/* Logo Fotovya */}
+          <button
+            type="button"
+            onClick={() => navigate('home')}
+            className="flex items-center text-left"
+          >
+            <FotovyaLogo className="h-9 w-9" />
+          </button>
+
+          {/* Menu Desktop */}
+          <nav className="hidden items-center gap-1 md:flex">
+            <button
+              type="button"
+              onClick={() => navigate('wizard')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                view === 'wizard'
+                  ? 'bg-blue-50 text-[#0B4DA2]'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Calculator className="h-4 w-4" />
+              Dimensionar
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('projects')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                view === 'projects'
+                  ? 'bg-blue-50 text-[#0B4DA2]'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <FolderOpen className="h-4 w-4" />
+              Meus Projetos
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => navigate('admin')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                  view === 'admin'
+                    ? 'bg-amber-50 text-[#062044]'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <Settings className="h-4 w-4" />
+                Admin
+              </button>
+            )}
+          </nav>
+
+          {/* Ações de Autenticação (Desktop) */}
+          <div className="hidden items-center gap-2 md:flex">
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">
+                  <UserIcon className="h-3.5 w-3.5 text-[#0B4DA2]" />
+                  {displayName}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sair"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sair
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#062044] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0B4DA2]"
+              >
+                <LogIn className="h-4 w-4" />
+                Entrar
+              </button>
+            )}
+          </div>
+
+          {/* Botão Menu Mobile */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+            aria-label="Menu"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+
+        {/* Dropdown Mobile */}
+        {mobileMenuOpen && (
+          <div className="border-t border-slate-100 bg-white px-4 py-3 md:hidden">
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => navigate('wizard')}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Calculator className="h-4 w-4" />
+                Dimensionar Projeto
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('projects')}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <FolderOpen className="h-4 w-4" />
+                Meus Projetos
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigate('admin')}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Settings className="h-4 w-4" />
+                  Painel Admin
+                </button>
+              )}
+              <div className="my-1 border-t border-slate-100" />
+              {user ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sair ({displayName})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openAuthModal()}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#062044] px-3 py-2.5 text-sm font-semibold text-white"
+                >
+                  <LogIn className="h-4 w-4" />
+                  Entrar / Cadastrar
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Conteúdo Principal */}
+      <main className="flex-1">
+        {view === 'home' && (
+          <>
+            <section className="relative overflow-hidden bg-gradient-to-br from-[#062044] via-[#0B4DA2] to-[#062044] text-white">
+              <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-14 lg:grid-cols-2 lg:py-20">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFA000]/20 px-3 py-1 text-xs font-semibold text-[#FFB703]">
+                    <Sun className="h-3.5 w-3.5" />
+                    On-Grid e Off-Grid
+                  </span>
+                  <h1 className="mt-4 text-3xl font-extrabold leading-tight sm:text-4xl lg:text-5xl">
+                    Planeje, dimensione e realize seu projeto de{' '}
+                    <span className="text-[#FFA000]">energia solar</span> com facilidade e segurança.
+                  </h1>
+                  <p className="mt-4 max-w-xl text-base text-slate-200">
+                    Calcule a potência ideal, veja recomendações de equipamentos, normas técnicas e salve seu projeto completo em poucos passos.
+                  </p>
+
+                  <div className="mt-8 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => navigate('wizard')}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-6 py-3 text-sm font-bold text-[#062044] shadow-lg transition hover:bg-[#FFB703]"
+                    >
+                      <Calculator className="h-4 w-4" />
+                      Começar Dimensionamento
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('projects')}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                    >
+                      <FolderOpen className="h-4 w-4" />
+                      Ver Meus Projetos
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-white/15 bg-white/5 shadow-2xl">
+                  {!heroImageError ? (
+                    <img
+                      src="/images/fotovya-hero.png"
+                      alt="Fotovya - Seu projeto solar começa aqui"
+                      onError={() => setHeroImageError(true)}
+                      className="h-full min-h-[260px] w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex min-h-[280px] flex-col items-center justify-center p-8 text-center">
+                      <FotovyaLogo className="h-16 w-16" showText={false} darkBackground />
+                      <p className="mt-4 text-2xl font-extrabold italic">
+                        Foto<span className="text-[#FFA000]">vya</span>
+                      </p>
+                      <p className="mt-1 text-sm text-slate-200">
+                        Seu projeto solar começa aqui.
+                      </p>
+                      <p className="mt-4 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] text-slate-300">
+                        Coloque sua arte em <code className="font-mono text-[#FFB703]">public/images/fotovya-hero.png</code>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Barra dos 5 Pilares */}
+              <div className="border-t border-white/10 bg-[#062044]/90">
+                <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-4 py-6 sm:grid-cols-3 lg:grid-cols-5">
+                  {PILLARS.map((pillar) => {
+                    const Icon = pillar.icon;
+                    return (
+                      <div
+                        key={pillar.label}
+                        className="flex flex-col items-center gap-2 text-center"
+                      >
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFA000]/15 text-[#FFA000]">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <span className="text-xs font-semibold text-white">
+                          {pillar.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {view === 'wizard' && (
+          <div className="mx-auto max-w-6xl px-4 py-8">
+            <SolarWizard
+              initialData={currentProjectData}
+              onComplete={(resultData) => {
+                setCurrentProjectData(resultData);
+                setView('result');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
+
+        {view === 'result' && (
+          <div className="mx-auto max-w-6xl px-4 py-8">
+            <ProjectResult
+              data={currentProjectData}
+              onReset={() => navigate('wizard')}
+              onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
+            />
+          </div>
+        )}
+
+        {view === 'projects' && (
+          <div className="mx-auto max-w-6xl px-4 py-8">
+            <MyProjects
+              onNewProject={() => {
+                setCurrentProjectData(DEFAULT_FORM_DATA);
+                navigate('wizard');
+              }}
+              onOpenProject={(project: SavedProject) => {
+                setCurrentProjectData(savedProjectToFormData(project));
+                setView('result');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
+
+        {view === 'admin' && isAdmin && (
+          <div className="mx-auto max-w-6xl px-4 py-8">
+            <AdminEquipment />
+          </div>
+        )}
+      </main>
+
+      {/* Rodapé (oculto na impressão PDF) */}
+      <footer className="no-print border-t border-slate-200 bg-[#062044] py-6 text-center text-xs text-slate-300">
+        <p className="font-semibold text-white">
+          <span className="italic">
+            Foto<span className="text-[#FFA000]">vya</span>
+          </span>{' '}
+          — Seu projeto solar começa aqui.
+        </p>
+        <p className="mt-1 text-slate-400">
+          © {new Date().getFullYear()} Fotovya. Todos os direitos reservados.
+        </p>
+      </footer>
+
+      {/* Modal de Login / Cadastro */}
+      <AuthModal
+        isOpen={isAuthOpen}
+        onClose={() => {
+          setIsAuthOpen(false);
+          pendingAuthAction.current = null;
+        }}
+        onSuccess={handleAuthSuccess}
+      />
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+      Oxygen, Ubuntu, Cantarell, sans-serif;
+  }
+}
+
+@media print {
+  /* Remove margens excessivas da página e define tamanho A4 */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  /* Força o navegador a manter as cores de fundo (azul #062044, amarelo #FFA000) */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #062044 !important;
+    font-size: 11pt;
+  }
+
+  /* Oculta elementos de navegação e botões interativos */
+  header,
+  footer,
+  nav,
+  button,
+  .no-print {
+    display: none !important;
+  }
+
+  /* Evita que cards e tabelas sejam cortados no meio da página */
+  article,
+  section,
+  .print-card,
+  .print-break-inside-avoid,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Remove sombras pesadas para economizar tinta e deixar o PDF limpo */
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+}
