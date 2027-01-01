@@ -24,6 +24,7 @@ export interface SaveProjectPayload {
   battery_type?: string;
   recommended_kwp?: number;
   estimated_cost?: number;
+  client_notes?: string;
   loads?: Array<{
     appliance_name: string;
     qty: number;

@@ -90,6 +90,7 @@ create table public.projects (
   battery_type text,
   recommended_kwp numeric(8,2),
   estimated_cost numeric(12,2),
+  client_notes text,
   status public.project_status not null default 'calculado',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

@@ -18,6 +18,7 @@ import {
 import { AdminEquipment } from './components/AdminEquipment';
 import { AuthModal } from './components/AuthModal';
 import { FotovyaLogo } from './components/FotovyaLogo';
+import { IdeaAssistant, type IdeaSuggestion } from './components/IdeaAssistant';
 import { MyProjects, type SavedProject } from './components/MyProjects';
 import { ProjectResult } from './components/ProjectResult';
 import { SolarWizard, type WizardFormData } from './components/SolarWizard';
@@ -237,6 +238,16 @@ export function App() {
     (user?.user_metadata?.name as string | undefined) ||
     user?.email?.split('@')[0] ||
     'Usuário';
+
+  const handleStartWithSuggestion = (suggestion: IdeaSuggestion) => {
+    setCurrentProjectData((prev) => ({
+      ...prev,
+      systemType:
+        suggestion.recommendedSystem === 'on_grid' ? 'on_grid' : 'off_grid',
+      clientNotes: suggestion.originalNotes,
+    }));
+    navigate('wizard');
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
@@ -478,6 +489,8 @@ export function App() {
                 </div>
               </div>
             </section>
+
+            <IdeaAssistant onStartWithSuggestion={handleStartWithSuggestion} />
           </>
         )}
 

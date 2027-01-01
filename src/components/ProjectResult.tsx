@@ -226,6 +226,7 @@ export function ProjectResult({
             ? Number((offGridResult.actualPanelsWp / 1000).toFixed(2))
             : undefined,
         estimated_cost: totalEstimatedCost,
+        client_notes: data.clientNotes?.trim() || undefined,
         loads: !isOnGrid
           ? data.loads.map((l) => ({
               appliance_name: l.name,
@@ -372,6 +373,13 @@ export function ProjectResult({
       )}
 
       {/* Aviso de Sombreamento */}
+      {data.clientNotes && (
+        <div className="print-break-inside-avoid rounded-2xl border border-blue-200 bg-blue-50/50 p-4 text-sm text-[#062044]">
+          <p className="font-bold">Necessidades e Observações do Cliente</p>
+          <p className="mt-1 text-slate-700">{data.clientNotes}</p>
+        </div>
+      )}
+
       {data.hasShading && (
         <div className="print-break-inside-avoid flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />

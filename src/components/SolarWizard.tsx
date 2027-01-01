@@ -51,6 +51,7 @@ export interface WizardFormData {
   roofType: RoofType;
   hasShading: boolean;
   detailLevel: DetailLevel;
+  clientNotes?: string;
 }
 
 interface SolarWizardProps {
