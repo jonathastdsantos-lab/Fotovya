@@ -434,7 +434,7 @@ export function App() {
                 <div className="overflow-hidden rounded-2xl border border-white/15 bg-white/5 shadow-2xl">
                   {!heroImageError ? (
                     <img
-                      src="/images/fotovya-hero.png"
+                      src="/images/fotovya-hero.jpg"
                       alt="Fotovya - Seu projeto solar começa aqui"
                       onError={() => setHeroImageError(true)}
                       className="h-full min-h-[260px] w-full object-cover"
