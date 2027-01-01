@@ -244,6 +244,23 @@ export function App() {
       ...prev,
       systemType:
         suggestion.recommendedSystem === 'on_grid' ? 'on_grid' : 'off_grid',
+      monthlyKwh:
+        typeof suggestion.estimatedMonthlyKwh === 'number' &&
+        suggestion.estimatedMonthlyKwh >= 30
+          ? Math.round(suggestion.estimatedMonthlyKwh)
+          : prev.monthlyKwh,
+      loads:
+        suggestion.estimatedLoads && suggestion.estimatedLoads.length > 0
+          ? suggestion.estimatedLoads.map((load, idx) => ({
+              id: `ai-${Date.now()}-${idx}`,
+              name: load.name,
+              qty: Math.max(1, Number(load.qty) || 1),
+              watts: Math.max(1, Number(load.watts) || 100),
+              hoursPerDay: Math.max(0, Math.min(24, Number(load.hoursPerDay) || 1)),
+              surgeFactor: Math.max(1, Number(load.surgeFactor) || 1),
+              simultaneous: load.simultaneous ?? true,
+            }))
+          : prev.loads,
       clientNotes: suggestion.originalNotes,
     }));
     navigate('wizard');

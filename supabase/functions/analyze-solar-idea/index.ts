@@ -38,9 +38,24 @@ Responda APENAS com um objeto JSON válido neste formato exato:
   "recommendedSystem": "on_grid" | "off_grid" | "hibrido",
   "title": "Título curto do sistema recomendado",
   "reasoning": "Explicação clara e direta (2 a 3 frases) adaptada ao que o cliente escreveu.",
-  "detectedLoads": ["Lista de equipamentos/cargas citados no texto, se houver"],
+  "detectedLoads": ["Lista legível de equipamentos citados"],
+  "estimatedMonthlyKwh": null,
+  "estimatedLoads": [
+    {
+      "name": "Ex: Geladeira",
+      "qty": 1,
+      "watts": 150,
+      "hoursPerDay": 8,
+      "surgeFactor": 4,
+      "simultaneous": true
+    }
+  ],
   "nextSteps": ["3 a 4 passos práticos e técnicos para o cliente seguir"]
 }
+
+Regras:
+- Se o cliente citar valor de conta em R$, estime "estimatedMonthlyKwh" considerando tarifa média aproximada de R$ 0,95/kWh (ex.: R$ 570 ≈ 600 kWh). Caso contrário, deixe null.
+- Para cada equipamento citado (ex.: luzes, geladeira, TV, roteador, portão elétrico, bomba d'água, ar-condicionado), preencha "estimatedLoads" com valores médios realistas do mercado brasileiro. Se nenhum equipamento for citado, retorne array vazio [].
 `.trim();
 
     const response = await fetch(
@@ -83,6 +98,13 @@ Responda APENAS com um objeto JSON válido neste formato exato:
         title: parsed.title ?? 'Sistema Solar Personalizado',
         reasoning: parsed.reasoning ?? '',
         detectedLoads: Array.isArray(parsed.detectedLoads) ? parsed.detectedLoads : [],
+        estimatedMonthlyKwh:
+          typeof parsed.estimatedMonthlyKwh === 'number'
+            ? parsed.estimatedMonthlyKwh
+            : null,
+        estimatedLoads: Array.isArray(parsed.estimatedLoads)
+          ? parsed.estimatedLoads
+          : [],
         nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps : [],
         originalNotes: ideaText.trim(),
       }),

@@ -14,11 +14,22 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
 export type IdeaSystemType = 'on_grid' | 'off_grid' | 'hibrido';
 
+export interface EstimatedLoad {
+  name: string;
+  qty: number;
+  watts: number;
+  hoursPerDay: number;
+  surgeFactor?: number;
+  simultaneous?: boolean;
+}
+
 export interface IdeaSuggestion {
   recommendedSystem: IdeaSystemType;
   title: string;
   reasoning: string;
   detectedLoads: string[];
+  estimatedMonthlyKwh?: number | null;
+  estimatedLoads?: EstimatedLoad[];
   nextSteps: string[];
   originalNotes: string;
 }
@@ -153,6 +164,13 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
             title: data.title,
             reasoning: data.reasoning ?? '',
             detectedLoads: Array.isArray(data.detectedLoads) ? data.detectedLoads : [],
+            estimatedMonthlyKwh:
+              typeof data.estimatedMonthlyKwh === 'number'
+                ? data.estimatedMonthlyKwh
+                : null,
+            estimatedLoads: Array.isArray(data.estimatedLoads)
+              ? data.estimatedLoads
+              : [],
             nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : [],
             originalNotes: data.originalNotes || trimmed,
           });
@@ -302,6 +320,31 @@ export function IdeaAssistant({ onStartWithSuggestion }: IdeaAssistantProps) {
                           className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#062044] shadow-sm ring-1 ring-slate-200"
                         >
                           {load}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {suggestion.estimatedMonthlyKwh != null && suggestion.estimatedMonthlyKwh > 0 && (
+                  <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#0B4DA2] ring-1 ring-blue-200">
+                    <Sun className="h-4 w-4 text-[#FFA000]" />
+                    Consumo estimado detectado: {Math.round(suggestion.estimatedMonthlyKwh)} kWh/mês
+                  </div>
+                )}
+
+                {suggestion.estimatedLoads && suggestion.estimatedLoads.length > 0 && (
+                  <div className="mt-4">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Cargas estimadas para pré-preencher a calculadora:
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {suggestion.estimatedLoads.map((load, idx) => (
+                        <span
+                          key={`${load.name}-${idx}`}
+                          className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-[#062044] ring-1 ring-amber-200"
+                        >
+                          {load.qty}× {load.name} ({load.watts}W • {load.hoursPerDay}h/dia)
                         </span>
                       ))}
                     </div>
