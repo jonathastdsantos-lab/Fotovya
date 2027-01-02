@@ -360,6 +360,21 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
                   </p>
                 </button>
               </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                <span>
+                  <strong className="text-[#062044]">Sistema Híbrido (Rede + Baterias):</strong>{' '}
+                  dimensionamento automático <strong>em breve</strong>. Por enquanto, você pode simular as cargas essenciais em <strong>Off-Grid</strong> e consultar inversores híbridos na Biblioteca.
+                </span>
+                <a
+                  href="/biblioteca"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#0B4DA2] hover:underline"
+                >
+                  Ver híbridos na Biblioteca
+                </a>
+              </div>
             </div>
 
             <div className="border-t border-slate-100 pt-6">
@@ -370,10 +385,15 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label
+                    htmlFor="wizard-state"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
                     Estado (UF)
                   </label>
                   <select
+                    id="wizard-state"
+                    name="wizard-state"
                     value={form.state}
                     onChange={(e) => handleStateChange(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"

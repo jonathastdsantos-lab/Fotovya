@@ -26,7 +26,7 @@ const BENEFITS = [
     title: 'Economia real na conta de luz',
     description:
       'Sistemas on-grid bem dimensionados costumam reduzir drasticamente a fatura mensal — geralmente cobrindo quase todo o consumo acima da taxa mínima da concessionária.',
-    highlight: 'Retorno estimado em ~3 a 6 anos',
+    highlight: 'Calcule o retorno real para o seu caso',
   },
   {
     icon: ShieldAlert,
