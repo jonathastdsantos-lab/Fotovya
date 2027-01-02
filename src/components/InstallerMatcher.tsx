@@ -1,252 +1,414 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  BadgeCheck,
   Building2,
   CheckCircle2,
-  HardHat,
   Loader2,
   MapPin,
   MessageCircle,
-  UserPlus,
+  Navigation,
+  Search,
+  ShieldCheck,
+  Users,
   Wrench,
 } from 'lucide-react';
 import {
-  findRecommendedInstallers,
-  type InstallerRow,
-  type MarketplaceSystemType,
+  searchInstallersByProximity,
+  sendQuoteRequest,
+  type InstallerWithDistance,
 } from '../services/installerService';
-import { trackEvent } from '../utils/analytics';
+import type { SystemType } from '../utils/solarCalculator';
+
+const UF_LIST = [
+  'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG',
+  'PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO',
+];
 
 interface InstallerMatcherProps {
-  state: string;
-  systemType: MarketplaceSystemType;
-  onOpenQuoteModal: () => void;
+  projectId?: string | null;
+  state?: string;
+  defaultState?: string;
+  defaultCity?: string;
+  systemType: SystemType;
+  projectTitle?: string;
+  summaryText?: string;
+  onOpenQuoteModal?: () => void;
   onOpenRegisterInstaller?: () => void;
 }
 
 export function InstallerMatcher({
+  projectId = null,
   state,
+  defaultState,
+  defaultCity = '',
   systemType,
+  projectTitle = 'Projeto Solar Fotovya',
+  summaryText = '',
   onOpenQuoteModal,
   onOpenRegisterInstaller,
 }: InstallerMatcherProps) {
-  const [choice, setChoice] = useState<'diy' | 'pro'>('pro');
-  const [installers, setInstallers] = useState<InstallerRow[]>([]);
+  const initialState = defaultState || state || 'RJ';
+  const [choice, setChoice] = useState<'contratar' | 'sozinho'>('contratar');
+
+  const [cityInput, setCityInput] = useState(defaultCity);
+  const [appliedCity, setAppliedCity] = useState(defaultCity);
+  const [selectedState, setSelectedState] = useState(initialState);
+  const [distanceFilter, setDistanceFilter] = useState<
+    '30' | '100' | 'state' | 'all'
+  >('state');
+
+  const [installers, setInstallers] = useState<InstallerWithDistance[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sentIds, setSentIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (choice !== 'pro') return;
-    let active = true;
+    if (choice !== 'contratar') return;
     setLoading(true);
-    findRecommendedInstallers({ state, systemType })
-      .then((rows) => {
-        if (active) setInstallers(rows);
-      })
-      .catch(() => {
-        if (active) setInstallers([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    searchInstallersByProximity({
+      clientCity: appliedCity,
+      clientState: selectedState,
+      systemType,
+      maxDistanceFilter: distanceFilter,
+    })
+      .then(setInstallers)
+      .catch(() => setInstallers([]))
+      .finally(() => setLoading(false));
+  }, [choice, appliedCity, selectedState, systemType, distanceFilter]);
 
-    return () => {
-      active = false;
-    };
-  }, [choice, state, systemType]);
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedCity(cityInput.trim());
+  };
 
-  const formatWhatsappHref = (phone: string, installerName: string) => {
-    const digits = phone.replace(/\D/g, '');
-    const number = digits.startsWith('55') ? digits : `55${digits}`;
+  const handleContactInstaller = async (inst: InstallerWithDistance) => {
+    if (!sentIds.includes(inst.id)) {
+      sendQuoteRequest({
+        project_id: projectId,
+        installer_id: inst.id,
+        client_name: 'Cliente Fotovya',
+        client_whatsapp: '',
+        notes: `Projeto: ${projectTitle} | Local: ${appliedCity || selectedState}`,
+      })
+        .then(() => setSentIds((prev) => [...prev, inst.id]))
+        .catch(() => {});
+    }
+
+    const cleanPhone = inst.whatsapp.replace(/\D/g, '');
+    const phone = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
+    const locationStr = appliedCity
+      ? `${appliedCity} - ${selectedState}`
+      : selectedState;
+
     const systemLabel =
       systemType === 'hibrido'
         ? 'Híbrido'
         : systemType === 'off_grid'
           ? 'Off-Grid'
           : 'On-Grid';
-    const msg = `Olá, ${installerName}! Vi seu perfil na Fotovya e gostaria de conversar sobre meu projeto solar (${systemLabel}) em ${state}.`;
-    return `https://wa.me/${number}?text=${encodeURIComponent(msg)}`;
+
+    const text = encodeURIComponent(
+      `Olá ${inst.contact_name}! Montei o projeto "${projectTitle}" (${systemLabel}) na plataforma Fotovya para ${locationStr}.${
+        summaryText ? ` Resumo: ${summaryText}.` : ''
+      } Gostaria de solicitar um orçamento de instalação.`
+    );
+
+    window.open(
+      `https://wa.me/${phone}?text=${text}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   return (
-    <section className="no-print rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-5">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#FFA000]">
-          Próximo passo
-        </span>
-        <h3 className="mt-1 text-xl font-bold text-[#062044]">
-          Como você prefere executar seu projeto?
-        </h3>
-        <p className="mt-1 text-sm text-slate-600">
-          Você pode montar por conta própria seguindo nosso guia técnico ou escolher um instalador/empresa na sua região.
-        </p>
-      </div>
+    <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:hidden">
+      <h3 className="text-lg font-bold text-[#062044]">
+        Como você quer realizar seu projeto?
+      </h3>
+      <p className="mt-1 text-sm text-slate-500">
+        Encontre instaladores e empresas por proximidade ou siga o guia técnico para montar sozinho.
+      </p>
 
-      {/* Alternador DIY vs Contratar Profissional */}
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      {/* Seletor: Contratar vs Montar Sozinho */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
           type="button"
-          onClick={() => setChoice('diy')}
-          className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${
-            choice === 'diy'
-              ? 'border-[#0B4DA2] bg-blue-50/60'
-              : 'border-slate-200 hover:border-slate-300'
+          onClick={() => setChoice('contratar')}
+          className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${
+            choice === 'contratar'
+              ? 'border-[#0B4DA2] bg-blue-50'
+              : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B4DA2]/10 text-[#0B4DA2]">
-            <Wrench className="h-5 w-5" />
-          </div>
+          <Users className="h-5 w-5 shrink-0 text-[#0B4DA2]" />
           <div>
-            <p className="font-bold text-[#062044]">Quero montar sozinho (DIY)</p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Use a lista de materiais (BOM), o passo a passo e o PDF técnico acima.
-            </p>
+            <strong className="block text-sm text-[#062044]">
+              Contratar instalador ou empresa
+            </strong>
+            <span className="text-xs text-slate-500">
+              Busque profissionais mais perto ou na sua região
+            </span>
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => setChoice('pro')}
-          className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${
-            choice === 'pro'
-              ? 'border-[#FFA000] bg-amber-50/70'
-              : 'border-slate-200 hover:border-slate-300'
+          onClick={() => setChoice('sozinho')}
+          className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${
+            choice === 'sozinho'
+              ? 'border-[#FFA000] bg-amber-50'
+              : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFA000]/20 text-[#062044]">
-            <HardHat className="h-5 w-5 text-[#FFA000]" />
-          </div>
+          <Wrench className="h-5 w-5 shrink-0 text-[#FFA000]" />
           <div>
-            <p className="font-bold text-[#062044]">
-              Indicar instaladores em {state}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Veja empresas e instaladores aprovados ou solicite orçamento.
-            </p>
+            <strong className="block text-sm text-[#062044]">
+              Montar sozinho (DIY)
+            </strong>
+            <span className="text-xs text-slate-500">
+              Checklist de segurança, proteção e homologação
+            </span>
           </div>
         </button>
       </div>
 
-      {/* Conteúdo conforme escolha */}
-      {choice === 'diy' ? (
-        <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 text-sm text-[#062044]">
-          <div className="flex items-start gap-2.5">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B4DA2]" />
-            <div>
-              <p className="font-bold">Tudo pronto para você executar com segurança!</p>
-              <p className="mt-1 text-xs text-slate-600">
-                Salve ou imprima o relatório em PDF acima, confira as ofertas na Lista de Materiais (BOM) e, em sistemas On-Grid, lembre-se de contratar um responsável técnico para emissão de ART/TRT e homologação na concessionária.
-              </p>
+      {choice === 'contratar' ? (
+        <div className="mt-6">
+          {/* Barra de Busca por Localidade e Distância */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="sm:col-span-3">
+                <label
+                  htmlFor="matcher-state"
+                  className="mb-1 block text-[11px] font-semibold uppercase text-slate-500"
+                >
+                  Estado (UF)
+                </label>
+                <select
+                  id="matcher-state"
+                  name="matcher-state"
+                  value={selectedState}
+                  onChange={(e) => setSelectedState(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-[#062044] outline-none focus:border-[#0B4DA2]"
+                >
+                  {UF_LIST.map((uf) => (
+                    <option key={uf} value={uf}>
+                      {uf}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-6">
+                <label
+                  htmlFor="matcher-city"
+                  className="mb-1 block text-[11px] font-semibold uppercase text-slate-500"
+                >
+                  Sua cidade (para ordenar por proximidade)
+                </label>
+                <div className="relative">
+                  <MapPin className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <input
+                    id="matcher-city"
+                    name="matcher-city"
+                    type="text"
+                    value={cityInput}
+                    onChange={(e) => setCityInput(e.target.value)}
+                    placeholder="Ex: Mesquita, Nova Iguaçu, Campinas..."
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-[#062044] outline-none focus:border-[#0B4DA2]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-end sm:col-span-3">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#062044] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#0B4DA2]"
+                >
+                  <Search className="h-4 w-4" />
+                  Buscar perto
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : loading ? (
-        <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-[#0B4DA2]" />
-          Buscando instaladores aprovados em {state}...
-        </div>
-      ) : installers.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {installers.map((inst) => (
-            <article
-              key={inst.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-4"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {inst.kind === 'empresa' ? (
-                      <Building2 className="h-4 w-4 text-[#0B4DA2]" />
-                    ) : (
-                      <HardHat className="h-4 w-4 text-[#FFA000]" />
-                    )}
-                    <h4 className="font-bold text-[#062044]">
-                      {inst.business_name}
-                    </h4>
-                  </div>
-                  {inst.verified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                      <BadgeCheck className="h-3 w-3" />
-                      Verificado
-                    </span>
+
+            {/* Filtros de alcance */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                <Navigation className="h-3.5 w-3.5 text-[#FFA000]" />
+                Alcance:
+              </span>
+              {(
+                [
+                  { key: '30', label: 'Mais perto (até 30 km)' },
+                  { key: '100', label: 'Região (até 100 km)' },
+                  { key: 'state', label: `Todo o estado (${selectedState})` },
+                  { key: 'all', label: 'Mais longe / Todo o Brasil' },
+                ] as Array<{
+                  key: '30' | '100' | 'state' | 'all';
+                  label: string;
+                }>
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setDistanceFilter(opt.key)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    distanceFilter === opt.key
+                      ? 'bg-[#0B4DA2] text-white'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </form>
+
+          {/* Lista Ordenada por Proximidade */}
+          <div className="mt-5">
+            {loading ? (
+              <div className="flex items-center justify-center py-10 text-sm text-slate-500">
+                <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0B4DA2]" />
+                Calculando distância e buscando parceiros...
+              </div>
+            ) : installers.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+                <p className="text-sm font-medium text-slate-700">
+                  Nenhum instalador encontrado nesse raio de busca.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tente ampliar o alcance para{' '}
+                  <button
+                    type="button"
+                    onClick={() => setDistanceFilter('state')}
+                    className="font-bold text-[#0B4DA2] underline"
+                  >
+                    Todo o estado ({selectedState})
+                  </button>{' '}
+                  ou{' '}
+                  <button
+                    type="button"
+                    onClick={() => setDistanceFilter('all')}
+                    className="font-bold text-[#0B4DA2] underline"
+                  >
+                    Todo o Brasil
+                  </button>
+                  .
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {onOpenQuoteModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenQuoteModal}
+                      className="rounded-xl bg-[#062044] px-4 py-2 text-xs font-bold text-[#FFA000] hover:bg-[#0B4DA2] hover:text-white"
+                    >
+                      Solicitar orçamento geral
+                    </button>
+                  )}
+                  {onOpenRegisterInstaller && (
+                    <button
+                      type="button"
+                      onClick={onOpenRegisterInstaller}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Cadastrar-se como parceiro
+                    </button>
                   )}
                 </div>
-
-                <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                  <MapPin className="h-3.5 w-3.5 shrink-0" />
-                  {inst.city} - {inst.state}
-                  {inst.registration_number && (
-                    <span className="ml-1 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                      {inst.registration_number}
-                    </span>
-                  )}
-                </p>
-
-                {inst.bio && (
-                  <p className="mt-2 line-clamp-2 text-xs text-slate-600">
-                    {inst.bio}
-                  </p>
-                )}
               </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {installers.map((inst) => (
+                  <article
+                    key={inst.id}
+                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-[#0B4DA2]/40 hover:shadow-sm"
+                  >
+                    <div>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            inst.proximityRank === 1
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : inst.proximityRank === 2
+                                ? 'bg-blue-100 text-[#0B4DA2]'
+                                : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          <MapPin className="h-3 w-3" />
+                          {inst.proximityLabel}
+                        </span>
 
-              <div className="mt-4 flex flex-wrap gap-2">
-                <a
-                  href={formatWhatsappHref(inst.whatsapp, inst.business_name)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() =>
-                    trackEvent('installer_whatsapp_click', {
-                      installer_id: inst.id,
-                      state: inst.state,
-                      system_type: systemType,
-                    })
-                  }
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#1ebe5d]"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Chamar no WhatsApp
-                </a>
+                        {inst.verified && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            <ShieldCheck className="h-3 w-3" />
+                            Verificado
+                          </span>
+                        )}
+                      </div>
+
+                      <h4 className="text-base font-bold text-[#062044]">
+                        {inst.business_name}
+                      </h4>
+
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                        <Building2 className="h-3.5 w-3.5" />
+                        {inst.kind === 'empresa'
+                          ? 'Empresa Integradora'
+                          : 'Instalador Autônomo'}{' '}
+                        • {inst.city}/{inst.state}
+                      </p>
+
+                      {inst.service_areas?.length > 0 && (
+                        <p className="mt-1.5 text-[11px] text-slate-500">
+                          <strong>Atende:</strong>{' '}
+                          {inst.service_areas.slice(0, 5).join(', ')}
+                          {inst.service_areas.length > 5 ? '...' : ''}
+                        </p>
+                      )}
+
+                      {inst.bio && (
+                        <p className="mt-2 line-clamp-2 text-xs text-slate-600">
+                          {inst.bio}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleContactInstaller(inst)}
+                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-2.5 text-xs font-bold text-white transition hover:bg-[#1ebe5d]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Pedir orçamento no WhatsApp
+                    </button>
+                  </article>
+                ))}
               </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-          <p className="text-sm font-semibold text-[#062044]">
-            Ainda não temos instaladores aprovados em {state} para{' '}
-            {systemType === 'hibrido'
-              ? 'Híbrido'
-              : systemType === 'off_grid'
-                ? 'Off-Grid'
-                : 'On-Grid'}.
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Envie sua solicitação mesmo assim — nossa equipe vai indicar um parceiro próximo de você.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                trackEvent('quote_modal_open', { state, system_type: systemType });
-                onOpenQuoteModal();
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-4 py-2.5 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
-            >
-              <Wrench className="h-4 w-4" />
-              Solicitar orçamento
-            </button>
-            {onOpenRegisterInstaller && (
-              <button
-                type="button"
-                onClick={onOpenRegisterInstaller}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#062044] hover:bg-slate-100"
-              >
-                <UserPlus className="h-4 w-4" />
-                Sou instalador em {state}
-              </button>
             )}
           </div>
         </div>
+      ) : (
+        <div className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-slate-700">
+          <h4 className="mb-2 font-bold text-[#062044]">
+            Checklist rápido para instalação própria (DIY):
+          </h4>
+          <ul className="space-y-1.5 text-xs">
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFA000]" />
+              Confira a polaridade dos cabos solares (MC4) antes de conectar no inversor ou controlador MPPT.
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFA000]" />
+              Instale String Box CC, disjuntor adequado ao banco de baterias, DPS e aterramento das estruturas.
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFA000]" />
+              Para sistemas <strong>On-Grid</strong> e <strong>Híbridos</strong>, a homologação junto à concessionária exige assinatura de responsável técnico (ART/TRT).
+            </li>
+          </ul>
+        </div>
       )}
-    </section>
+    </div>
   );
 }

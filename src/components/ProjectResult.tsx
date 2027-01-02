@@ -967,8 +967,10 @@ export function ProjectResult({
 
       {/* Escolha DIY vs Instaladores/Empresas da Região */}
       <InstallerMatcher
-        state={data.state}
+        defaultState={data.state}
+        defaultCity={data.city}
         systemType={data.systemType}
+        projectTitle={data.projectTitle || 'Projeto Solar Fotovya'}
         onOpenQuoteModal={() => setIsQuoteOpen(true)}
         onOpenRegisterInstaller={onOpenRegisterInstaller}
       />
