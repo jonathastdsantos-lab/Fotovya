@@ -38,6 +38,11 @@ const AdminDashboard = lazy(() =>
     default: m.AdminDashboard,
   }))
 );
+const InstallerCrm = lazy(() =>
+  import('./components/InstallerCrm').then((m) => ({
+    default: m.InstallerCrm,
+  }))
+);
 const InstallerRegister = lazy(() =>
   import('./components/InstallerRegister').then((m) => ({
     default: m.InstallerRegister,
@@ -200,6 +205,7 @@ export function App() {
   const [userPlan, setUserPlan] = useState<string>('gratuito');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
+  const [installerTab, setInstallerTab] = useState<'register' | 'crm'>('register');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImageError, setHeroImageError] = useState(false);
   const [currentProjectData, setCurrentProjectData] =
@@ -665,11 +671,46 @@ export function App() {
 
         {view === 'installers' && (
           <div className="mx-auto max-w-6xl px-4 py-8">
+            <div className="mb-6 flex gap-2 border-b border-slate-200 pb-3">
+              <button
+                type="button"
+                onClick={() => setInstallerTab('register')}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                  installerTab === 'register'
+                    ? 'bg-[#062044] text-[#FFA000]'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Cadastrar Perfil
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    openAuthModal(() => setInstallerTab('crm'));
+                    return;
+                  }
+                  setInstallerTab('crm');
+                }}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                  installerTab === 'crm'
+                    ? 'bg-[#062044] text-[#FFA000]'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Meus Orçamentos (CRM)
+              </button>
+            </div>
+
             <Suspense fallback={<ViewFallback />}>
-              <InstallerRegister
-                onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
-                onBackHome={() => navigate('home')}
-              />
+              {installerTab === 'register' ? (
+                <InstallerRegister
+                  onRequireAuth={(afterLogin) => openAuthModal(afterLogin)}
+                  onBackHome={() => navigate('home')}
+                />
+              ) : (
+                <InstallerCrm />
+              )}
             </Suspense>
           </div>
         )}

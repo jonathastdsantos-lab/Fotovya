@@ -55,9 +55,11 @@ import {
   getAvailabilityCostKwh,
 } from '../utils/solarCalculator';
 import { trackEvent } from '../utils/analytics';
+import { ExpansionSimulator } from './ExpansionSimulator';
 import { InstallerMatcher } from './InstallerMatcher';
 import { QuoteRequestModal } from './QuoteRequestModal';
 import { ShareWhatsAppButton } from './ShareWhatsAppButton';
+import { SystemComparator } from './SystemComparator';
 import type { WizardFormData } from './SolarWizard';
 
 interface ProjectResultProps {
@@ -824,6 +826,27 @@ export function ProjectResult({
           ))}
         </div>
       </div>
+
+      {/* Comparador On-Grid vs Off-Grid */}
+      <SystemComparator
+        currentType={data.systemType}
+        hsp={data.hsp}
+        state={data.state}
+      />
+
+      {/* Simulador de Expansão em Etapas */}
+      <ExpansionSimulator
+        systemType={data.systemType}
+        panelCount={
+          isOnGrid
+            ? (onGridResult?.panelCount ?? 0)
+            : (offGridResult?.panelCount ?? 0)
+        }
+        panelPowerWatts={data.panelPowerWatts}
+        totalEstimatedCost={totalEstimatedCost}
+        batteryAh={!isOnGrid ? offGridResult?.batteryBankAh : undefined}
+        batteryVoltage={!isOnGrid ? data.batteryVoltage : undefined}
+      />
 
       {/* Escolha DIY vs Instaladores/Empresas da Região */}
       <InstallerMatcher

@@ -430,6 +430,16 @@ create policy "Cliente e instalador veem seus orçamentos"
     )
   );
 
+create policy "Instalador e admin atualizam status de orçamento"
+  on public.quote_requests for update
+  using (
+    public.is_admin()
+    or exists (
+      select 1 from public.installers i
+      where i.id = quote_requests.installer_id and i.user_id = (select auth.uid())
+    )
+  );
+
 -- ============================================================
 -- 9D. FUNIL DE VISITANTES (ANALYTICS ANÔNIMO / LGPD-FRIENDLY)
 -- ============================================================
