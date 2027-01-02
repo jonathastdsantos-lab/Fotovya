@@ -251,3 +251,59 @@ export function evaluateBasicCompatibility(
     reason: 'Valide limites elétricos, faixa MPPT e instruções do datasheet oficial.',
   };
 }
+
+export interface LibraryCatalogItem {
+  id: string;
+  category: string;
+  brand: string;
+  model: string;
+  specs: Record<string, unknown>;
+  price_avg: number;
+}
+
+/**
+ * Sugere produtos substitutos na mesma categoria, ordenados por proximidade de preço.
+ */
+export function findSubstituteEquipment<T extends LibraryCatalogItem>(
+  baseItem: T,
+  catalog: T[],
+  limit = 4
+): T[] {
+  const basePrice = Number(baseItem.price_avg ?? 0);
+  return catalog
+    .filter((item) => item.id !== baseItem.id && item.category === baseItem.category)
+    .sort((a, b) => {
+      if (basePrice <= 0) return Number(a.price_avg) - Number(b.price_avg);
+      return (
+        Math.abs(Number(a.price_avg) - basePrice) -
+        Math.abs(Number(b.price_avg) - basePrice)
+      );
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Busca equipamentos de uma categoria alvo e classifica a compatibilidade
+ * em relação ao equipamento de referência (pronto para integração com BOM/dimensionador).
+ */
+export function findCompatibleEquipmentForCategory<T extends LibraryCatalogItem>(
+  targetCategory: string,
+  referenceItem: LibraryCatalogItem,
+  catalog: T[]
+): Array<{ item: T; status: CompatibilityStatus; reason: string }> {
+  const order: Record<CompatibilityStatus, number> = {
+    compativel: 0,
+    restricoes: 1,
+    aguardando_validacao: 2,
+    incompativel: 3,
+  };
+
+  return catalog
+    .filter((item) => item.category === targetCategory)
+    .map((item) => ({
+      item,
+      ...evaluateBasicCompatibility(referenceItem, item),
+    }))
+    .filter((entry) => entry.status !== 'incompativel')
+    .sort((a, b) => order[a.status] - order[b.status]);
+}

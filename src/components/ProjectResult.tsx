@@ -647,6 +647,15 @@ export function ProjectResult({
             <p className="text-xs text-slate-500">
               Estimativa baseada em equipamentos de referência. Preços médios sujeitos a variação regional e frete.
             </p>
+            <a
+              href="/biblioteca"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0B4DA2] hover:underline print:hidden"
+            >
+              Comparar alternativas e fichas técnicas na Biblioteca
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
           <div className="rounded-xl bg-emerald-50 px-4 py-2 text-right ring-1 ring-emerald-200">
             <p className="text-xs font-medium text-emerald-700">Estimativa de equipamentos</p>

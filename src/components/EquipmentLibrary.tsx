@@ -28,6 +28,7 @@ import {
   evaluateBasicCompatibility,
   fetchEquipmentDocuments,
   fetchEquipmentPriceHistory,
+  findSubstituteEquipment,
   type CompatibilityStatus,
   type EquipmentDocumentRow,
   type EquipmentPriceHistoryRow,
@@ -83,7 +84,7 @@ const APP_FILTERS = [
 ];
 
 type SortOption = 'brand' | 'model' | 'price_asc' | 'price_desc' | 'updated';
-type DetailTab = 'specs' | 'docs' | 'prices' | 'compat';
+type DetailTab = 'specs' | 'docs' | 'prices' | 'compat' | 'substitutes';
 
 export function EquipmentLibrary({
   isAdmin = false,
@@ -748,6 +749,7 @@ export function EquipmentLibrary({
                   { id: 'docs', label: 'Documentos' },
                   { id: 'prices', label: 'Preços' },
                   { id: 'compat', label: 'Compatibilidade' },
+                  { id: 'substitutes', label: 'Substitutos' },
                 ] as Array<{ id: DetailTab; label: string }>
               ).map((t) => (
                 <button
@@ -938,6 +940,41 @@ export function EquipmentLibrary({
                     <p className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-900">
                       Nunca considere a compatibilidade definitiva apenas pela tensão nominal: confirme sempre limites de corrente, Voc, faixa MPPT e protocolo BMS no datasheet oficial.
                     </p>
+                  </div>
+                );
+              })()}
+
+              {detailTab === 'substitutes' && (() => {
+                const subs = findSubstituteEquipment(detailItem, items);
+                if (subs.length === 0) {
+                  return (
+                    <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">
+                      Nenhum substituto cadastrado na mesma categoria ainda.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="space-y-2 text-xs">
+                    {subs.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setDetailItem(sub)}
+                        className="flex w-full items-center justify-between rounded-xl border border-slate-200 p-3 text-left transition hover:border-[#0B4DA2]/40 hover:bg-slate-50"
+                      >
+                        <div>
+                          <p className="font-bold text-[#062044]">
+                            {sub.brand} {sub.model}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {DB_CATEGORY_LABELS[sub.category] ?? sub.category}
+                          </p>
+                        </div>
+                        <span className="font-bold text-emerald-700">
+                          {sub.price_avg > 0 ? BRL.format(Number(sub.price_avg)) : '—'}
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 );
               })()}
