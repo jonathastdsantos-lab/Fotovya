@@ -14,8 +14,10 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
+import { AdminCsvImportModal } from './AdminCsvImportModal';
 import { supabase } from '../lib/supabaseClient';
 import type { EquipmentCategory } from '../data/mockCatalog';
 
@@ -69,6 +71,7 @@ export function AdminEquipment() {
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -445,6 +448,15 @@ export function AdminEquipment() {
 
           <button
             type="button"
+            onClick={() => setIsCsvModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20"
+          >
+            <Upload className="h-4 w-4" />
+            Importar CSV
+          </button>
+
+          <button
+            type="button"
             onClick={openCreateModal}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-fotovya-solar px-4 py-2.5 text-sm font-bold text-fotovya-navy transition hover:bg-fotovya-amber"
           >
@@ -733,6 +745,14 @@ export function AdminEquipment() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Modal de Importação CSV em Lote */}
+      {isCsvModalOpen && (
+        <AdminCsvImportModal
+          onClose={() => setIsCsvModalOpen(false)}
+          onImported={loadItems}
+        />
       )}
 
       {/* Modal de Cadastro / Edição */}

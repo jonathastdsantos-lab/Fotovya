@@ -39,6 +39,11 @@ const AdminDashboard = lazy(() =>
     default: m.AdminDashboard,
   }))
 );
+const EquipmentLibrary = lazy(() =>
+  import('./components/EquipmentLibrary').then((m) => ({
+    default: m.EquipmentLibrary,
+  }))
+);
 const GuideArticle = lazy(() =>
   import('./components/GuideArticle').then((m) => ({
     default: m.GuideArticle,
@@ -80,7 +85,8 @@ type View =
   | 'projects'
   | 'installers'
   | 'admin'
-  | 'guide';
+  | 'guide'
+  | 'library';
 
 const DEFAULT_META_TITLE =
   'Fotovya — Dimensione seu projeto solar on-grid e off-grid grátis';
@@ -236,7 +242,13 @@ export function App() {
     trackEvent('page_view', { path: window.location.pathname });
 
     const syncFromPath = () => {
-      const match = window.location.pathname.match(/^\/guias\/([^/]+)\/?$/);
+      const path = window.location.pathname;
+      if (path === '/biblioteca' || path === '/biblioteca/') {
+        setActiveGuideSlug(null);
+        setView('library');
+        return;
+      }
+      const match = path.match(/^\/guias\/([^/]+)\/?$/);
       if (match && findGuideBySlug(match[1])) {
         setActiveGuideSlug(match[1]);
         setView('guide');
@@ -356,8 +368,13 @@ export function App() {
       openAuthModal(() => setView('projects'));
       return;
     }
-    if (window.location.pathname.startsWith('/guias/')) {
-      window.history.pushState({}, '', '/');
+    if (
+      window.location.pathname.startsWith('/guias/') ||
+      window.location.pathname.startsWith('/biblioteca')
+    ) {
+      window.history.pushState({}, '', target === 'library' ? '/biblioteca' : '/');
+    } else if (target === 'library') {
+      window.history.pushState({}, '', '/biblioteca');
     }
     if (target !== 'guide') {
       setActiveGuideSlug(null);
@@ -426,6 +443,19 @@ export function App() {
             >
               <Calculator className="h-4 w-4" />
               Dimensionar
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('library')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                view === 'library'
+                  ? 'bg-blue-50 text-[#0B4DA2]'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Package className="h-4 w-4" />
+              Biblioteca
             </button>
 
             <button
@@ -522,6 +552,14 @@ export function App() {
               >
                 <Calculator className="h-4 w-4" />
                 Dimensionar Projeto
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('library')}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Package className="h-4 w-4" />
+                Biblioteca de Equipamentos
               </button>
               <button
                 type="button"
@@ -689,6 +727,12 @@ export function App() {
               onOpenGuide={openGuide}
             />
           </>
+        )}
+
+        {view === 'library' && (
+          <Suspense fallback={<ViewFallback />}>
+            <EquipmentLibrary />
+          </Suspense>
         )}
 
         {view === 'guide' && activeGuideSlug && (() => {

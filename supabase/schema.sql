@@ -499,3 +499,30 @@ insert into public.regulations (system_type, title, summary, source_url) values
   ('on_grid', 'Homologação na Concessionária', 'Sistemas on-grid exigem parecer de acesso, projeto assinado por responsável técnico (ART/TRT) e troca do medidor bidirecional.', null),
   ('off_grid', 'Normas de Segurança (NBR 16690)', 'Estabelece requisitos para instalações elétricas de arranjos fotovoltaicos, incluindo aterramento, seccionamento CC e proteção contra surtos (DPS).', null),
   ('off_grid', 'Dispensa de Homologação na Rede', 'Sistemas 100% isolados da concessionária não precisam de parecer de acesso nem troca de medidor, mas seguem boas práticas de segurança elétrica.', null);
+
+-- ============================================================
+-- 10. EXPANSÃO DA BIBLIOTECA TÉCNICA DE EQUIPAMENTOS (RETROCOMPATÍVEL)
+-- ============================================================
+alter type public.equipment_category add value if not exists 'inversor_hibrido';
+alter type public.equipment_category add value if not exists 'microinversor';
+alter type public.equipment_category add value if not exists 'estacao_portatil';
+alter type public.equipment_category add value if not exists 'monitoramento';
+alter type public.equipment_category add value if not exists 'distribuicao';
+alter type public.equipment_category add value if not exists 'aterramento';
+alter type public.equipment_category add value if not exists 'bombeamento';
+alter type public.equipment_category add value if not exists 'mobilidade_ev';
+alter type public.equipment_category add value if not exists 'gerador';
+alter type public.equipment_category add value if not exists 'ferramenta_epi';
+alter type public.equipment_category add value if not exists 'usina';
+
+alter table public.equipment
+  add column if not exists subcategory text,
+  add column if not exists sku text,
+  add column if not exists applications text[] not null default '{}',
+  add column if not exists datasheet_url text,
+  add column if not exists manual_url text,
+  add column if not exists official_url text,
+  add column if not exists availability text not null default 'disponivel',
+  add column if not exists data_status text not null default 'referencia',
+  add column if not exists is_generic boolean not null default false,
+  add column if not exists updated_at timestamptz not null default now();
