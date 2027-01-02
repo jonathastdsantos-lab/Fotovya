@@ -10,44 +10,19 @@ import {
   Sun,
 } from 'lucide-react';
 
+import { SEO_GUIDES } from '../data/seoGuides';
+
 interface FaqAndGuidesProps {
   onStartWizard: () => void;
+  onOpenGuide?: (slug: string) => void;
 }
 
-const GUIDES = [
-  {
-    icon: Sun,
-    tag: 'On-Grid',
-    title: 'Quantas placas solares preciso para conta de R$ 300, R$ 500 ou R$ 800?',
-    answer:
-      'Como regra prática no Brasil (módulos de 550W, tarifa média ~R$ 0,95/kWh e HSP ~4,5–5,2 h/dia), uma conta de R$ 300 costuma exigir cerca de 4 a 6 placas (~2,2–3,3 kWp); R$ 500, de 7 a 9 placas (~3,8–5,0 kWp); e R$ 800, de 11 a 15 placas (~6,0–8,2 kWp). O número exato depende da sua cidade, tipo de ligação (taxa mínima de 30/50/100 kWh) e sombreamento.',
-    cta: 'Calcular meu número exato grátis',
-  },
-  {
-    icon: BatteryCharging,
-    tag: 'Off-Grid',
-    title: 'Qual bateria preciso para ligar geladeira no sítio?',
-    answer:
-      'Uma geladeira comum consome cerca de 1.000 a 1.500 Wh/dia, mas tem pico de partida de 3x a 5x a potência nominal. Para 1 dia de autonomia sem sol em banco 24V ou 48V, baterias LiFePO4 permitem usar ~85% da capacidade (DoD), enquanto estacionárias chumbo-ácido devem ficar em até ~50%. Use a calculadora Off-Grid para somar luzes, TV e roteador.',
-    cta: 'Dimensionar banco de baterias',
-  },
-  {
-    icon: Cpu,
-    tag: 'Off-Grid',
-    title: 'Como escolher o inversor Off-Grid certo?',
-    answer:
-      'Sempre confira três itens: (1) tensão do banco de baterias (12V, 24V ou 48V), (2) potência contínua acima da soma dos aparelhos ligados ao mesmo tempo (com margem de 25%) e (3) potência de pico para aguentar partida de motores como geladeira, bomba d’água ou portão elétrico. Prefira onda senoidal pura.',
-    cta: 'Descobrir meu inversor ideal',
-  },
-  {
-    icon: Scale,
-    tag: 'Legislação',
-    title: 'O que muda com a Lei 14.300 (Marco Legal da GD)?',
-    answer:
-      'Para sistemas On-Grid conectados à rede, a Lei 14.300 mantém o sistema de créditos de energia (válidos por 60 meses) e define o escalonamento gradual do Fio B sobre a energia compensada. Além disso, é obrigatório projeto com responsável técnico (ART/TRT) e homologação na concessionária. Já sistemas 100% Off-Grid não precisam de homologação.',
-    cta: 'Ver normas no meu projeto',
-  },
-];
+const GUIDE_ICONS: Record<string, typeof Sun> = {
+  'quantas-placas-solares-conta-300-500-800': Sun,
+  'bateria-geladeira-sitio-off-grid': BatteryCharging,
+  'inversor-off-grid-como-escolher': Cpu,
+  'lei-14300-energia-solar-guia': Scale,
+};
 
 const FAQ_ITEMS = [
   {
@@ -77,7 +52,7 @@ const FAQ_ITEMS = [
   },
 ];
 
-export function FaqAndGuides({ onStartWizard }: FaqAndGuidesProps) {
+export function FaqAndGuides({ onStartWizard, onOpenGuide }: FaqAndGuidesProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
@@ -95,38 +70,68 @@ export function FaqAndGuides({ onStartWizard }: FaqAndGuidesProps) {
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
-          {GUIDES.map((guide) => {
-            const Icon = guide.icon;
+          {SEO_GUIDES.map((guide) => {
+            const Icon = GUIDE_ICONS[guide.slug] ?? Sun;
             return (
               <article
-                key={guide.title}
+                key={guide.slug}
                 className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-6 transition hover:border-[#0B4DA2]/40"
               >
                 <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#062044] text-[#FFA000]">
-                      <Icon className="h-4 w-4" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#062044] text-[#FFA000]">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#0B4DA2] ring-1 ring-slate-200">
+                        {guide.tag}
+                      </span>
                     </div>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#0B4DA2] ring-1 ring-slate-200">
-                      {guide.tag}
+                    <span className="text-[11px] text-slate-500">
+                      {guide.readTime}
                     </span>
                   </div>
                   <h3 className="mt-4 text-base font-bold text-[#062044]">
-                    {guide.title}
+                    <a
+                      href={`/guias/${guide.slug}`}
+                      onClick={(e) => {
+                        if (onOpenGuide) {
+                          e.preventDefault();
+                          onOpenGuide(guide.slug);
+                        }
+                      }}
+                      className="transition hover:text-[#0B4DA2]"
+                    >
+                      {guide.title}
+                    </a>
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {guide.answer}
+                    {guide.summary}
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onStartWizard}
-                  className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#0B4DA2] transition hover:text-[#062044]"
-                >
-                  {guide.cta}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                <div className="mt-5 flex flex-wrap items-center gap-4">
+                  <a
+                    href={`/guias/${guide.slug}`}
+                    onClick={(e) => {
+                      if (onOpenGuide) {
+                        e.preventDefault();
+                        onOpenGuide(guide.slug);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#062044] transition hover:text-[#0B4DA2]"
+                  >
+                    Ler guia completo
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={onStartWizard}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B4DA2] transition hover:text-[#062044]"
+                  >
+                    {guide.ctaLabel}
+                  </button>
+                </div>
               </article>
             );
           })}

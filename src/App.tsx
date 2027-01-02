@@ -28,6 +28,7 @@ import { LegalModal, type LegalDocType } from './components/LegalModal';
 import { PricingSection } from './components/PricingSection';
 import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
+import { findGuideBySlug } from './data/seoGuides';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { captureAttribution, getSavedAttribution } from './utils/attribution';
 import { trackEvent } from './utils/analytics';
@@ -36,6 +37,11 @@ import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({
     default: m.AdminDashboard,
+  }))
+);
+const GuideArticle = lazy(() =>
+  import('./components/GuideArticle').then((m) => ({
+    default: m.GuideArticle,
   }))
 );
 const InstallerCrm = lazy(() =>
@@ -67,7 +73,19 @@ function ViewFallback() {
   );
 }
 
-type View = 'home' | 'wizard' | 'result' | 'projects' | 'installers' | 'admin';
+type View =
+  | 'home'
+  | 'wizard'
+  | 'result'
+  | 'projects'
+  | 'installers'
+  | 'admin'
+  | 'guide';
+
+const DEFAULT_META_TITLE =
+  'Fotovya — Dimensione seu projeto solar on-grid e off-grid grátis';
+const DEFAULT_META_DESC =
+  'Descubra quantas placas solares, inversores e baterias você precisa. Consultoria IA, cálculo técnico On-Grid e Off-Grid, normas e instaladores verificados no Brasil.';
 
 const DEFAULT_FORM_DATA: WizardFormData = {
   projectTitle: 'Meu Projeto Solar',
@@ -206,6 +224,7 @@ export function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
   const [installerTab, setInstallerTab] = useState<'register' | 'crm'>('register');
+  const [activeGuideSlug, setActiveGuideSlug] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImageError, setHeroImageError] = useState(false);
   const [currentProjectData, setCurrentProjectData] =
@@ -215,7 +234,37 @@ export function App() {
   useEffect(() => {
     captureAttribution();
     trackEvent('page_view', { path: window.location.pathname });
+
+    const syncFromPath = () => {
+      const match = window.location.pathname.match(/^\/guias\/([^/]+)\/?$/);
+      if (match && findGuideBySlug(match[1])) {
+        setActiveGuideSlug(match[1]);
+        setView('guide');
+      } else if (match) {
+        setActiveGuideSlug(null);
+        setView('home');
+      }
+    };
+
+    syncFromPath();
+    window.addEventListener('popstate', syncFromPath);
+    return () => window.removeEventListener('popstate', syncFromPath);
   }, []);
+
+  useEffect(() => {
+    const guide =
+      view === 'guide' && activeGuideSlug
+        ? findGuideBySlug(activeGuideSlug)
+        : undefined;
+    document.title = guide ? guide.metaTitle : DEFAULT_META_TITLE;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) {
+      descEl.setAttribute(
+        'content',
+        guide ? guide.metaDescription : DEFAULT_META_DESC
+      );
+    }
+  }, [view, activeGuideSlug]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -292,10 +341,26 @@ export function App() {
     setMobileMenuOpen(false);
   };
 
+  const openGuide = (slug: string) => {
+    if (!findGuideBySlug(slug)) return;
+    setActiveGuideSlug(slug);
+    setView('guide');
+    setMobileMenuOpen(false);
+    window.history.pushState({}, '', `/guias/${slug}`);
+    trackEvent('page_view', { path: `/guias/${slug}` });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const navigate = (target: View) => {
     if (target === 'projects' && !user) {
       openAuthModal(() => setView('projects'));
       return;
+    }
+    if (window.location.pathname.startsWith('/guias/')) {
+      window.history.pushState({}, '', '/');
+    }
+    if (target !== 'guide') {
+      setActiveGuideSlug(null);
     }
     setView(target);
     setMobileMenuOpen(false);
@@ -619,9 +684,30 @@ export function App() {
               onRequireAuth={() => openAuthModal()}
             />
 
-            <FaqAndGuides onStartWizard={() => navigate('wizard')} />
+            <FaqAndGuides
+              onStartWizard={() => navigate('wizard')}
+              onOpenGuide={openGuide}
+            />
           </>
         )}
+
+        {view === 'guide' && activeGuideSlug && (() => {
+          const guide = findGuideBySlug(activeGuideSlug);
+          if (!guide) return null;
+          return (
+            <Suspense fallback={<ViewFallback />}>
+              <GuideArticle
+                guide={guide}
+                onBackHome={() => navigate('home')}
+                onOpenGuide={openGuide}
+                onStartWizard={(systemType) => {
+                  setCurrentProjectData((prev) => ({ ...prev, systemType }));
+                  navigate('wizard');
+                }}
+              />
+            </Suspense>
+          );
+        })()}
 
         {view === 'wizard' && (
           <div className="mx-auto max-w-6xl px-4 py-8">

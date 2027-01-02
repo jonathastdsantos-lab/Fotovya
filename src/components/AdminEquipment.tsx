@@ -2,11 +2,15 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
+  Image as ImageIcon,
+  Link2,
   Loader2,
   Package,
   Pencil,
   Plus,
   Power,
+  Save,
   Search,
   Sparkles,
   Trash2,
@@ -57,6 +61,12 @@ export function AdminEquipment() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'todos' | EquipmentCategory>('todos');
+  const [mediaFilter, setMediaFilter] = useState<'todos' | 'sem_link' | 'sem_foto' | 'completos'>('todos');
+  const [quickEditMode, setQuickEditMode] = useState(false);
+  const [draftMedia, setDraftMedia] = useState<
+    Record<string, { image_url: string; buy_url: string }>
+  >({});
+  const [savingRowId, setSavingRowId] = useState<string | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -317,6 +327,58 @@ export function AdminEquipment() {
     }
   };
 
+  const handleSaveRowMedia = async (item: EquipmentAdminRow) => {
+    if (!supabase) return;
+    const draft = draftMedia[item.id] ?? {
+      image_url: item.image_url ?? '',
+      buy_url: item.buy_url ?? '',
+    };
+    setSavingRowId(item.id);
+    setError(null);
+    try {
+      const nextImage = draft.image_url.trim() || null;
+      const nextBuy = draft.buy_url.trim() || null;
+      const { error: updateError } = await supabase
+        .from('equipment')
+        .update({ image_url: nextImage, buy_url: nextBuy })
+        .eq('id', item.id);
+
+      if (updateError) throw updateError;
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id
+            ? { ...row, image_url: nextImage, buy_url: nextBuy }
+            : row
+        )
+      );
+      flashSuccess(`Links/foto de "${item.brand} ${item.model}" salvos!`);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Erro ao salvar link/foto.'
+      );
+    } finally {
+      setSavingRowId(null);
+    }
+  };
+
+  const toggleQuickEditMode = () => {
+    if (!quickEditMode) {
+      const initial: Record<string, { image_url: string; buy_url: string }> = {};
+      for (const item of items) {
+        initial[item.id] = {
+          image_url: item.image_url ?? '',
+          buy_url: item.buy_url ?? '',
+        };
+      }
+      setDraftMedia(initial);
+    }
+    setQuickEditMode((prev) => !prev);
+  };
+
+  const activeItems = items.filter((i) => i.active);
+  const withBuyUrlCount = activeItems.filter((i) => Boolean(i.buy_url?.trim())).length;
+  const withImageCount = activeItems.filter((i) => Boolean(i.image_url?.trim())).length;
+
   const filteredItems = items.filter((item) => {
     const matchesCat =
       categoryFilter === 'todos' || item.category === categoryFilter;
@@ -325,7 +387,14 @@ export function AdminEquipment() {
       !term ||
       item.brand.toLowerCase().includes(term) ||
       item.model.toLowerCase().includes(term);
-    return matchesCat && matchesSearch;
+    const hasLink = Boolean(item.buy_url?.trim());
+    const hasImage = Boolean(item.image_url?.trim());
+    const matchesMedia =
+      mediaFilter === 'todos' ||
+      (mediaFilter === 'sem_link' && !hasLink) ||
+      (mediaFilter === 'sem_foto' && !hasImage) ||
+      (mediaFilter === 'completos' && hasLink && hasImage);
+    return matchesCat && matchesSearch && matchesMedia;
   });
 
   const getCategoryLabel = (cat: EquipmentCategory) =>
@@ -345,15 +414,76 @@ export function AdminEquipment() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-fotovya-solar px-4 py-2.5 text-sm font-bold text-fotovya-navy transition hover:bg-fotovya-amber"
-        >
-          <Plus className="h-4 w-4" />
-          Novo Equipamento
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={toggleQuickEditMode}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              quickEditMode
+                ? 'bg-emerald-500 text-white hover:bg-emerald-600'
+                : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <Link2 className="h-4 w-4" />
+            {quickEditMode ? 'Concluir Links & Fotos' : 'Links & Fotos (Rápido)'}
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-fotovya-solar px-4 py-2.5 text-sm font-bold text-fotovya-navy transition hover:bg-fotovya-amber"
+          >
+            <Plus className="h-4 w-4" />
+            Novo Equipamento
+          </button>
+        </div>
       </div>
+
+      {/* Cobertura de links de afiliado e fotos */}
+      {!loading && activeItems.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#062044]">
+              <Link2 className="h-4 w-4 text-[#0B4DA2]" />
+              Links de compra (afiliado):{' '}
+              <strong>
+                {withBuyUrlCount}/{activeItems.length}
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#062044]">
+              <ImageIcon className="h-4 w-4 text-[#FFA000]" />
+              Fotos reais:{' '}
+              <strong>
+                {withImageCount}/{activeItems.length}
+              </strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { key: 'todos', label: 'Todos' },
+                { key: 'sem_link', label: 'Sem link' },
+                { key: 'sem_foto', label: 'Sem foto' },
+                { key: 'completos', label: 'Completos' },
+              ] as const
+            ).map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setMediaFilter(chip.key)}
+                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                  mediaFilter === chip.key
+                    ? 'bg-[#062044] text-[#FFA000]'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Feedbacks */}
       {successMsg && (
@@ -425,13 +555,106 @@ export function AdminEquipment() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredItems.map((item) => (
+              {filteredItems.map((item) => {
+                const draft = draftMedia[item.id] ?? {
+                  image_url: item.image_url ?? '',
+                  buy_url: item.buy_url ?? '',
+                };
+                const searchQuery = encodeURIComponent(
+                  `${item.brand} ${item.model}`
+                );
+                return (
                 <tr key={item.id} className="transition hover:bg-slate-50/70">
                   <td className="px-4 py-3.5">
                     <div className="font-semibold text-fotovya-navy">
                       {item.brand}
                     </div>
                     <div className="text-xs text-slate-500">{item.model}</div>
+                    {!quickEditMode && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            item.buy_url?.trim()
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          <Link2 className="h-2.5 w-2.5" />
+                          {item.buy_url?.trim() ? 'Link OK' : 'Sem link'}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            item.image_url?.trim()
+                              ? 'bg-blue-50 text-[#0B4DA2]'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          <ImageIcon className="h-2.5 w-2.5" />
+                          {item.image_url?.trim() ? 'Foto OK' : 'Sem foto'}
+                        </span>
+                      </div>
+                    )}
+                    {quickEditMode && (
+                      <div className="mt-2.5 space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="url"
+                            value={draft.buy_url}
+                            onChange={(e) =>
+                              setDraftMedia((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  ...draft,
+                                  buy_url: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="URL de compra / afiliado (https://...)"
+                            className="w-full min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-fotovya-blue"
+                          />
+                          <a
+                            href={`https://lista.mercadolivre.com.br/${searchQuery}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Buscar no Mercado Livre"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-semibold text-slate-600 hover:border-fotovya-blue hover:text-fotovya-blue"
+                          >
+                            ML
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="url"
+                            value={draft.image_url}
+                            onChange={(e) =>
+                              setDraftMedia((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  ...draft,
+                                  image_url: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="URL da foto (https://...)"
+                            className="w-full min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-fotovya-blue"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRowMedia(item)}
+                            disabled={savingRowId === item.id}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#062044] px-2.5 py-1.5 text-[11px] font-bold text-[#FFA000] transition hover:bg-[#0B4DA2] hover:text-white disabled:opacity-50"
+                          >
+                            {savingRowId === item.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Save className="h-3 w-3" />
+                            )}
+                            Salvar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3.5">
                     <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-fotovya-blue">
@@ -490,7 +713,8 @@ export function AdminEquipment() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
