@@ -162,6 +162,9 @@ export function ProjectResult({
   onOpenRegisterInstaller,
 }: ProjectResultProps) {
   const isOnGrid = data.systemType === 'on_grid';
+  const isHybrid = data.systemType === 'hibrido';
+  const hasGrid = isOnGrid || isHybrid;
+  const hasBattery = !isOnGrid;
   const [liveCatalog, setLiveCatalog] = useState<CatalogEquipment[]>(catalog);
   const [liveRegulations, setLiveRegulations] = useState<RegulationItem[]>(regulations);
   const [saving, setSaving] = useState(false);
@@ -213,17 +216,17 @@ export function ProjectResult({
   }, [data.systemType]);
 
   const onGridResult = useMemo(() => {
-    if (!isOnGrid) return null;
+    if (!hasGrid) return null;
     return calculateOnGrid({
       monthlyKwh: data.monthlyKwh,
       phase: data.phase,
       hsp: data.hsp,
       panelPowerWatts: data.panelPowerWatts,
     });
-  }, [data, isOnGrid]);
+  }, [data, hasGrid]);
 
   const offGridResult = useMemo(() => {
-    if (isOnGrid) return null;
+    if (!hasBattery) return null;
     return calculateOffGrid({
       loads: data.loads,
       hsp: data.hsp,
@@ -232,7 +235,7 @@ export function ProjectResult({
       batteryVoltage: data.batteryVoltage,
       batteryType: data.batteryType,
     });
-  }, [data, isOnGrid]);
+  }, [data, hasBattery]);
 
   const bomItems = useMemo(() => {
     if (isOnGrid && onGridResult) {
@@ -242,6 +245,66 @@ export function ProjectResult({
         minInverterKw: onGridResult.minInverterKw,
         roofType: data.roofType,
       });
+    }
+    if (isHybrid && onGridResult && offGridResult) {
+      const hybridPanelCount = Math.max(
+        onGridResult.panelCount,
+        offGridResult.panelCount
+      );
+      const hybridInverterKw = Math.max(
+        onGridResult.minInverterKw,
+        Number((offGridResult.minInverterContinuousWatts / 1000).toFixed(2))
+      );
+      const gridItems = buildOnGridBom(liveCatalog, {
+        panelPowerWatts: data.panelPowerWatts,
+        panelCount: hybridPanelCount,
+        minInverterKw: hybridInverterKw,
+        roofType: data.roofType,
+      });
+      // Substitui o inversor on-grid por inversor híbrido do catálogo, se disponível
+      const hybridInverters = liveCatalog
+        .filter((e) => (e.category as string) === 'inversor_hibrido')
+        .sort(
+          (a, b) =>
+            Number(a.specs?.power_kw ?? 0) - Number(b.specs?.power_kw ?? 0)
+        );
+      const matchedHybridInv =
+        hybridInverters.find(
+          (inv) => Number(inv.specs?.power_kw ?? 0) >= hybridInverterKw
+        ) ?? hybridInverters[hybridInverters.length - 1];
+
+      const upgradedGridItems = matchedHybridInv
+        ? gridItems.map((item) =>
+            item.category === 'Inversor On-Grid'
+              ? {
+                  ...item,
+                  equipmentId: matchedHybridInv.id,
+                  category: 'Inversor Híbrido',
+                  brand: matchedHybridInv.brand,
+                  name: matchedHybridInv.model,
+                  unitPrice: matchedHybridInv.priceAvg,
+                  totalPrice: matchedHybridInv.priceAvg * item.qty,
+                  imageUrl: matchedHybridInv.imageUrl,
+                  buyUrl: matchedHybridInv.buyUrl,
+                  notes: `Inversor híbrido compatível com rede + baterias (mín. ${hybridInverterKw.toFixed(2)} kW).`,
+                }
+              : item
+          )
+        : gridItems;
+
+      const batteryOnly = buildOffGridBom(liveCatalog, {
+        panelPowerWatts: data.panelPowerWatts,
+        panelCount: hybridPanelCount,
+        batteryType: data.batteryType,
+        batteryVoltage: data.batteryVoltage,
+        batteryBankWh: offGridResult.batteryBankWh,
+        minControllerAmps: offGridResult.minControllerAmps,
+        minInverterContinuousWatts: offGridResult.minInverterContinuousWatts,
+        minInverterPeakWatts: offGridResult.minInverterPeakWatts,
+        roofType: data.roofType,
+      }).filter((item) => item.category === 'Bateria');
+
+      return [...upgradedGridItems, ...batteryOnly];
     }
     if (!isOnGrid && offGridResult) {
       return buildOffGridBom(liveCatalog, {
@@ -257,7 +320,7 @@ export function ProjectResult({
       });
     }
     return [];
-  }, [liveCatalog, data, isOnGrid, offGridResult, onGridResult]);
+  }, [liveCatalog, data, isOnGrid, isHybrid, offGridResult, onGridResult]);
 
   const totalEstimatedCost = useMemo(
     () => bomItems.reduce((acc, item) => acc + item.totalPrice, 0),
@@ -265,19 +328,22 @@ export function ProjectResult({
   );
 
   const financials = useMemo(() => {
-    if (!isOnGrid || !onGridResult) return null;
+    if (!hasGrid || !onGridResult) return null;
     return calculateOnGridFinancials({
       estimatedMonthlyGenerationKwh: onGridResult.estimatedMonthlyGenerationKwh,
       estimatedSystemCost: totalEstimatedCost,
     });
-  }, [isOnGrid, onGridResult, totalEstimatedCost]);
+  }, [hasGrid, onGridResult, totalEstimatedCost]);
 
   const filteredRegulations = useMemo(
-    () => liveRegulations.filter((r) => r.systemType === data.systemType),
-    [liveRegulations, data.systemType]
+    () =>
+      isHybrid
+        ? liveRegulations
+        : liveRegulations.filter((r) => r.systemType === data.systemType),
+    [liveRegulations, data.systemType, isHybrid]
   );
 
-  const steps = isOnGrid ? ON_GRID_STEPS : OFF_GRID_STEPS;
+  const steps = hasGrid ? ON_GRID_STEPS : OFF_GRID_STEPS;
 
   const isUuid = (val: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
@@ -287,27 +353,29 @@ export function ProjectResult({
     setSaveError(null);
     try {
       const payload: SaveProjectPayload = {
-        title: data.projectTitle || `Projeto ${isOnGrid ? 'On-Grid' : 'Off-Grid'} ${data.state}`,
+        title:
+          data.projectTitle ||
+          `Projeto ${isHybrid ? 'Híbrido' : isOnGrid ? 'On-Grid' : 'Off-Grid'} ${data.state}`,
         system_type: data.systemType,
         state: data.state,
         city: data.city || undefined,
         hsp_used: data.hsp,
-        phase: isOnGrid ? data.phase : undefined,
-        voltage: isOnGrid ? data.voltage : undefined,
+        phase: hasGrid ? data.phase : undefined,
+        voltage: hasGrid ? data.voltage : undefined,
         roof_type: data.roofType,
-        monthly_kwh: isOnGrid ? data.monthlyKwh : undefined,
-        daily_wh: !isOnGrid ? offGridResult?.dailyWh : undefined,
-        autonomy_days: !isOnGrid ? data.autonomyDays : undefined,
-        battery_voltage: !isOnGrid ? data.batteryVoltage : undefined,
-        battery_type: !isOnGrid ? data.batteryType : undefined,
-        recommended_kwp: isOnGrid
+        monthly_kwh: hasGrid ? data.monthlyKwh : undefined,
+        daily_wh: hasBattery ? offGridResult?.dailyWh : undefined,
+        autonomy_days: hasBattery ? data.autonomyDays : undefined,
+        battery_voltage: hasBattery ? data.batteryVoltage : undefined,
+        battery_type: hasBattery ? data.batteryType : undefined,
+        recommended_kwp: hasGrid
           ? onGridResult?.actualKwp
           : offGridResult
             ? Number((offGridResult.actualPanelsWp / 1000).toFixed(2))
             : undefined,
         estimated_cost: totalEstimatedCost,
         client_notes: data.clientNotes?.trim() || undefined,
-        loads: !isOnGrid
+        loads: hasBattery
           ? data.loads.map((l) => ({
               appliance_name: l.name,
               qty: l.qty,
@@ -381,13 +449,19 @@ export function ProjectResult({
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${
-                isOnGrid
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-amber-100 text-amber-800'
+                isHybrid
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : isOnGrid
+                    ? 'bg-blue-100 text-blue-800'
+                    : 'bg-amber-100 text-amber-800'
               }`}
             >
               {isOnGrid ? <Zap className="h-3.5 w-3.5" /> : <BatteryCharging className="h-3.5 w-3.5" />}
-              {isOnGrid ? 'Sistema On-Grid' : 'Sistema Off-Grid'}
+              {isHybrid
+                ? 'Sistema Híbrido (Rede + Baterias)'
+                : isOnGrid
+                  ? 'Sistema On-Grid'
+                  : 'Sistema Off-Grid'}
             </span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
               {data.city ? `${data.city} / ${data.state}` : data.state} • HSP {data.hsp.toFixed(2)} h/dia
@@ -441,23 +515,33 @@ export function ProjectResult({
             location={`${data.city ? `${data.city} - ` : ''}${data.state}`}
             estimatedCost={totalEstimatedCost}
             summaryLines={
-              isOnGrid && onGridResult
+              isHybrid && onGridResult && offGridResult
                 ? [
-                    `Potência: ${onGridResult.actualKwp.toFixed(2)} kWp`,
-                    `Painéis: ${onGridResult.panelCount} un.`,
-                    `Geração estimada: ${onGridResult.estimatedMonthlyGenerationKwh} kWh/mês`,
+                    `Potência FV: ${onGridResult.actualKwp.toFixed(2)} kWp`,
+                    `Painéis: ${Math.max(onGridResult.panelCount, offGridResult.panelCount)} un.`,
+                    `Banco de baterias: ${offGridResult.batteryBankAh} Ah (${data.batteryVoltage}V)`,
+                    `Backup essencial: ${offGridResult.dailyWh} Wh/dia`,
                     ...(financials
                       ? [`Payback estimado: ~${financials.paybackYears} anos`]
                       : []),
                   ]
-                : offGridResult
+                : isOnGrid && onGridResult
                   ? [
-                      `Consumo diário: ${offGridResult.dailyWh} Wh/dia`,
-                      `Banco de baterias: ${offGridResult.batteryBankAh} Ah (${data.batteryVoltage}V)`,
-                      `Painéis: ${offGridResult.panelCount} un.`,
-                      `Controlador MPPT mín.: ${offGridResult.minControllerAmps} A`,
+                      `Potência: ${onGridResult.actualKwp.toFixed(2)} kWp`,
+                      `Painéis: ${onGridResult.panelCount} un.`,
+                      `Geração estimada: ${onGridResult.estimatedMonthlyGenerationKwh} kWh/mês`,
+                      ...(financials
+                        ? [`Payback estimado: ~${financials.paybackYears} anos`]
+                        : []),
                     ]
-                  : []
+                  : offGridResult
+                    ? [
+                        `Consumo diário: ${offGridResult.dailyWh} Wh/dia`,
+                        `Banco de baterias: ${offGridResult.batteryBankAh} Ah (${data.batteryVoltage}V)`,
+                        `Painéis: ${offGridResult.panelCount} un.`,
+                        `Controlador MPPT mín.: ${offGridResult.minControllerAmps} A`,
+                      ]
+                    : []
             }
           />
           <button
@@ -499,7 +583,7 @@ export function ProjectResult({
       )}
 
       {/* Cards KPI */}
-      {isOnGrid && onGridResult && (
+      {hasGrid && onGridResult && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard
             label="Potência do Sistema"
@@ -520,7 +604,7 @@ export function ProjectResult({
             accent="emerald"
           />
           <KpiCard
-            label="Inversor Mínimo"
+            label={isHybrid ? 'Inversor Híbrido Mín.' : 'Inversor Mínimo'}
             value={`${onGridResult.minInverterKw.toFixed(2)} kW`}
             sub="Considerando overload de 20% (1.20)"
             accent="slate"
@@ -528,7 +612,30 @@ export function ProjectResult({
         </div>
       )}
 
-      {isOnGrid && financials && (
+      {isHybrid && offGridResult && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <KpiCard
+            label="Backup Diário (Essenciais)"
+            value={`${offGridResult.dailyWh} Wh/dia`}
+            sub={`${data.loads.length} carga(s) selecionada(s) para apagão`}
+            accent="emerald"
+          />
+          <KpiCard
+            label="Banco de Baterias"
+            value={`${offGridResult.batteryBankAh} Ah`}
+            sub={`${data.batteryVoltage}V • ${(offGridResult.batteryBankWh / 1000).toFixed(2)} kWh`}
+            accent="amber"
+          />
+          <KpiCard
+            label="Pico de Partida (Backup)"
+            value={`${offGridResult.minInverterPeakWatts} W`}
+            sub={`Contínuo mín.: ${offGridResult.minInverterContinuousWatts} W`}
+            accent="blue"
+          />
+        </div>
+      )}
+
+      {hasGrid && financials && (
         <div className="print-break-inside-avoid grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <span className="text-xs font-medium text-slate-500">
@@ -847,14 +954,16 @@ export function ProjectResult({
       <ExpansionSimulator
         systemType={data.systemType}
         panelCount={
-          isOnGrid
-            ? (onGridResult?.panelCount ?? 0)
-            : (offGridResult?.panelCount ?? 0)
+          isHybrid && onGridResult && offGridResult
+            ? Math.max(onGridResult.panelCount, offGridResult.panelCount)
+            : isOnGrid
+              ? (onGridResult?.panelCount ?? 0)
+              : (offGridResult?.panelCount ?? 0)
         }
         panelPowerWatts={data.panelPowerWatts}
         totalEstimatedCost={totalEstimatedCost}
-        batteryAh={!isOnGrid ? offGridResult?.batteryBankAh : undefined}
-        batteryVoltage={!isOnGrid ? data.batteryVoltage : undefined}
+        batteryAh={hasBattery ? offGridResult?.batteryBankAh : undefined}
+        batteryVoltage={hasBattery ? data.batteryVoltage : undefined}
       />
 
       {/* Escolha DIY vs Instaladores/Empresas da Região */}

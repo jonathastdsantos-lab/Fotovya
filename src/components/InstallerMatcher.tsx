@@ -57,7 +57,13 @@ export function InstallerMatcher({
   const formatWhatsappHref = (phone: string, installerName: string) => {
     const digits = phone.replace(/\D/g, '');
     const number = digits.startsWith('55') ? digits : `55${digits}`;
-    const msg = `Olá, ${installerName}! Vi seu perfil na Fotovya e gostaria de conversar sobre meu projeto solar (${systemType === 'off_grid' ? 'Off-Grid' : 'On-Grid'}) em ${state}.`;
+    const systemLabel =
+      systemType === 'hibrido'
+        ? 'Híbrido'
+        : systemType === 'off_grid'
+          ? 'Off-Grid'
+          : 'On-Grid';
+    const msg = `Olá, ${installerName}! Vi seu perfil na Fotovya e gostaria de conversar sobre meu projeto solar (${systemLabel}) em ${state}.`;
     return `https://wa.me/${number}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -207,7 +213,11 @@ export function InstallerMatcher({
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
           <p className="text-sm font-semibold text-[#062044]">
             Ainda não temos instaladores aprovados em {state} para{' '}
-            {systemType === 'off_grid' ? 'Off-Grid' : 'On-Grid'}.
+            {systemType === 'hibrido'
+              ? 'Híbrido'
+              : systemType === 'off_grid'
+                ? 'Off-Grid'
+                : 'On-Grid'}.
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Envie sua solicitação mesmo assim — nossa equipe vai indicar um parceiro próximo de você.

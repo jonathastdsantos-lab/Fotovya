@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   Home,
+  Layers,
   MapPin,
   Plus,
   Sparkles,
@@ -193,7 +194,7 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
     }
 
     if (step === 2) {
-      if (form.systemType === 'on_grid') {
+      if (form.systemType === 'on_grid' || form.systemType === 'hibrido') {
         if (!form.monthlyKwh || form.monthlyKwh < 30) {
           setError('Informe um consumo médio mensal válido (mínimo 30 kWh).');
           return false;
@@ -202,9 +203,14 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
           setError('A potência do painel deve estar entre 200W e 800W.');
           return false;
         }
-      } else {
+      }
+      if (form.systemType === 'off_grid' || form.systemType === 'hibrido') {
         if (form.loads.length === 0) {
-          setError('Adicione pelo menos um equipamento à lista de cargas Off-Grid.');
+          setError(
+            form.systemType === 'hibrido'
+              ? 'Adicione pelo menos um equipamento essencial para o backup da bateria.'
+              : 'Adicione pelo menos um equipamento à lista de cargas Off-Grid.'
+          );
           return false;
         }
         const invalid = form.loads.some(
@@ -301,7 +307,7 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
                 Escolha entre reduzir sua conta de luz conectado à rede ou ter autonomia total com baterias.
               </p>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="mt-5 grid gap-4 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setForm((prev) => ({ ...prev, systemType: 'on_grid' }))}
@@ -359,21 +365,35 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
                     Para sítios, áreas remotas ou backup independente. Não precisa de homologação na concessionária.
                   </p>
                 </button>
-              </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                <span>
-                  <strong className="text-[#062044]">Sistema Híbrido (Rede + Baterias):</strong>{' '}
-                  dimensionamento automático <strong>em breve</strong>. Por enquanto, você pode simular as cargas essenciais em <strong>Off-Grid</strong> e consultar inversores híbridos na Biblioteca.
-                </span>
-                <a
-                  href="/biblioteca"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-[#0B4DA2] hover:underline"
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, systemType: 'hibrido' }))}
+                  className={`group rounded-2xl border-2 p-5 text-left transition-all ${
+                    form.systemType === 'hibrido'
+                      ? 'border-emerald-600 bg-emerald-50/60 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
                 >
-                  Ver híbridos na Biblioteca
-                </a>
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={`rounded-xl p-2.5 ${
+                        form.systemType === 'hibrido'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Layers className="h-6 w-6" />
+                    </div>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      Rede + Baterias
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-slate-900">Híbrido (Backup)</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                    Reduz a conta conectado à rede e mantém cargas essenciais ligadas com baterias quando a luz cai.
+                  </p>
+                </button>
               </div>
             </div>
 
@@ -461,7 +481,7 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
         )}
 
         {/* ETAPA 2 - ON-GRID */}
-        {step === 2 && form.systemType === 'on_grid' && (
+        {step === 2 && (form.systemType === 'on_grid' || form.systemType === 'hibrido') && (
           <div className="space-y-6">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -572,7 +592,7 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
         )}
 
         {/* ETAPA 2 - OFF-GRID */}
-        {step === 2 && form.systemType === 'off_grid' && (
+        {step === 2 && (form.systemType === 'off_grid' || form.systemType === 'hibrido') && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

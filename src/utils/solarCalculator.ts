@@ -1,4 +1,4 @@
-export type SystemType = 'on_grid' | 'off_grid';
+export type SystemType = 'on_grid' | 'off_grid' | 'hibrido';
 export type GridPhase = 'monofasico' | 'bifasico' | 'trifasico';
 export type BatteryType = 'chumbo_estacionaria' | 'litio_lifepo4';
 export type RoofType = 'ceramico' | 'fibrocimento' | 'metalico' | 'laje' | 'solo';

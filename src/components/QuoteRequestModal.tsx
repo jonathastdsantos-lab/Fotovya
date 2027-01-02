@@ -113,7 +113,13 @@ export function QuoteRequestModal({
             </h2>
             <p className="mt-2 text-sm text-slate-600">
               Recebemos os dados do seu projeto{' '}
-              <strong>{systemType === 'off_grid' ? 'Off-Grid' : 'On-Grid'}</strong>{' '}
+              <strong>
+                {systemType === 'hibrido'
+                  ? 'Híbrido'
+                  : systemType === 'off_grid'
+                    ? 'Off-Grid'
+                    : 'On-Grid'}
+              </strong>{' '}
               em <strong>{leadCity ? `${leadCity} - ${state}` : state}</strong>. Um instalador parceiro entrará em contato em breve.
             </p>
             <button

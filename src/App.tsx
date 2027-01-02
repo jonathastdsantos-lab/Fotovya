@@ -159,7 +159,11 @@ const PILLARS = [
 
 function savedProjectToFormData(project: SavedProject): WizardFormData {
   const validSystemType =
-    project.system_type === 'off_grid' ? 'off_grid' : 'on_grid';
+    project.system_type === 'off_grid'
+      ? 'off_grid'
+      : project.system_type === 'hibrido'
+        ? 'hibrido'
+        : 'on_grid';
   const validPhase: GridPhase =
     project.phase === 'monofasico' ||
     project.phase === 'bifasico' ||
@@ -393,7 +397,11 @@ export function App() {
     setCurrentProjectData((prev) => ({
       ...prev,
       systemType:
-        suggestion.recommendedSystem === 'on_grid' ? 'on_grid' : 'off_grid',
+        suggestion.recommendedSystem === 'on_grid'
+          ? 'on_grid'
+          : suggestion.recommendedSystem === 'hibrido'
+            ? 'hibrido'
+            : 'off_grid',
       monthlyKwh:
         typeof suggestion.estimatedMonthlyKwh === 'number' &&
         suggestion.estimatedMonthlyKwh >= 30

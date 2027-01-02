@@ -90,7 +90,7 @@ export function ExpansionSimulator({
             {stageKwp} kWp
           </p>
         </div>
-        {systemType === 'off_grid' && stageAh != null ? (
+        {systemType !== 'on_grid' && stageAh != null ? (
           <div>
             <span className="text-[11px] font-medium text-slate-500">
               Banco estimado ({batteryVoltage}V)
