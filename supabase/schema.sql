@@ -185,6 +185,35 @@ create policy "Admin gerencia todos os perfis"
   using (public.is_admin())
   with check (public.is_admin());
 
+-- Impede auto-promoção para admin ou alteração indevida de plano por não-admins
+create or replace function public.protect_profile_sensitive_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if current_setting('role', true) = 'service_role' or public.is_admin() then
+    return new;
+  end if;
+
+  if new.role is distinct from old.role
+     or new.plan is distinct from old.plan
+     or new.ai_analyses_used is distinct from old.ai_analyses_used
+     or new.ai_analyses_limit is distinct from old.ai_analyses_limit
+     or new.plan_expires_at is distinct from old.plan_expires_at then
+    raise exception 'Acesso negado: apenas administradores podem alterar papel ou plano.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_sensitive on public.profiles;
+create trigger trg_protect_profile_sensitive
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_sensitive_columns();
+
 create policy "Usuário gerencia próprios projetos"
   on public.projects for all using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
@@ -318,32 +347,73 @@ create index if not exists idx_quotes_client on public.quote_requests(client_id)
 alter table public.installers enable row level security;
 alter table public.quote_requests enable row level security;
 
-create policy "Instaladores aprovados públicos para leitura"
+-- Leitura direta de installers restrita ao próprio dono e admin (protege CPF/CNPJ e e-mail)
+create policy "Dono e admin veem cadastro completo de instalador"
   on public.installers for select
-  using (status = 'aprovado' or (select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id or public.is_admin());
+
+-- View pública segura (sem CPF/CNPJ, sem e-mail pessoal, sem user_id)
+create or replace view public.installers_public as
+select
+  id,
+  kind,
+  business_name,
+  contact_name,
+  whatsapp,
+  state,
+  city,
+  service_areas,
+  specialties,
+  registration_number,
+  bio,
+  website_url,
+  verified,
+  status,
+  created_at
+from public.installers
+where status = 'aprovado';
+
+grant select on public.installers_public to anon, authenticated;
 
 create policy "Usuário autenticado pode se cadastrar como instalador"
   on public.installers for insert
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and status = 'pendente' and verified = false);
 
 create policy "Instalador edita próprio cadastro"
   on public.installers for update
   using ((select auth.uid()) = user_id);
 
+-- Impede auto-aprovação ou selo verificado falso por instaladores
+create or replace function public.protect_installer_sensitive_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if current_setting('role', true) = 'service_role' or public.is_admin() then
+    return new;
+  end if;
+
+  if new.status is distinct from old.status
+     or new.verified is distinct from old.verified
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Acesso negado: apenas administradores podem aprovar ou verificar instaladores.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_installer_sensitive on public.installers;
+create trigger trg_protect_installer_sensitive
+  before update on public.installers
+  for each row execute procedure public.protect_installer_sensitive_columns();
+
 create policy "Admin gerencia todos os instaladores"
   on public.installers for all
-  using (
-    exists (
-      select 1 from public.profiles
-      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.profiles
-      where profiles.id = (select auth.uid()) and profiles.role = 'admin'
-    )
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 create policy "Cliente cria solicitação de orçamento"
   on public.quote_requests for insert
@@ -353,6 +423,7 @@ create policy "Cliente e instalador veem seus orçamentos"
   on public.quote_requests for select
   using (
     (select auth.uid()) = client_id
+    or public.is_admin()
     or exists (
       select 1 from public.installers i
       where i.id = quote_requests.installer_id and i.user_id = (select auth.uid())

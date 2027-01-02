@@ -7,11 +7,11 @@ export type InstallerStatus = 'pendente' | 'aprovado' | 'rejeitado' | 'inativo';
 
 export interface InstallerRow {
   id: string;
-  user_id: string | null;
+  user_id?: string | null;
   kind: InstallerKind;
   business_name: string;
   contact_name: string;
-  email: string;
+  email?: string;
   whatsapp: string;
   state: string;
   city: string;
@@ -79,9 +79,10 @@ export async function findRecommendedInstallers(params: {
   }
 
   const { data, error } = await supabase
-    .from('installers')
-    .select('*')
-    .eq('status', 'aprovado')
+    .from('installers_public')
+    .select(
+      'id, kind, business_name, contact_name, whatsapp, state, city, service_areas, specialties, registration_number, bio, website_url, verified, status, created_at'
+    )
     .eq('state', params.state.toUpperCase())
     .contains('specialties', [params.systemType])
     .order('verified', { ascending: false })
