@@ -89,6 +89,7 @@ export function AdminEquipment() {
   );
   const [active, setActive] = useState(true);
   const [lookingUp, setLookingUp] = useState(false);
+  const [extractingPdf, setExtractingPdf] = useState(false);
   const [lookupHint, setLookupHint] = useState<{
     summary: string;
     confidence: string;
@@ -97,6 +98,80 @@ export function AdminEquipment() {
     imageFound?: boolean;
   } | null>(null);
   const [imagePreviewError, setImagePreviewError] = useState(false);
+
+  const handleExtractPdf = async (file: File | undefined) => {
+    if (!file) return;
+    if (!supabase) {
+      setError('Supabase não configurado.');
+      return;
+    }
+    if (file.type !== 'application/pdf') {
+      setError('Selecione um arquivo PDF (.pdf).');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setError('O PDF deve ter no máximo 6 MB.');
+      return;
+    }
+
+    setError(null);
+    setLookupHint(null);
+    setExtractingPdf(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result ?? '');
+          const comma = res.indexOf(',');
+          resolve(comma >= 0 ? res.slice(comma + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('Falha ao ler o arquivo PDF.'));
+        reader.readAsDataURL(file);
+      });
+
+      const { data, error: fnError } = await supabase.functions.invoke<{
+        category?: string;
+        brand?: string;
+        model?: string;
+        specs?: Record<string, unknown>;
+        summary?: string;
+        confidence?: string;
+        review_note?: string;
+        error?: string;
+      }>('extract-equipment-datasheet', {
+        body: { pdfBase64: base64, fileName: file.name },
+      });
+
+      if (fnError) throw fnError;
+      if (data?.error) throw new Error(data.error);
+
+      if (data?.category && CATEGORY_OPTIONS.some((o) => o.value === data.category)) {
+        setCategory(data.category as EquipmentCategory);
+      }
+      if (data?.brand) setBrand(data.brand);
+      if (data?.model) setModel(data.model);
+      if (data?.specs && typeof data.specs === 'object') {
+        setSpecsText(JSON.stringify(data.specs, null, 2));
+      }
+
+      setLookupHint({
+        summary: data?.summary ?? `Extraído de ${file.name}.`,
+        confidence: data?.confidence ?? 'media',
+        reviewNote:
+          data?.review_note ??
+          'Revise todos os dados contra o PDF original e preencha o preço médio antes de salvar.',
+        imageFound: false,
+      });
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao extrair dados do datasheet PDF.'
+      );
+    } finally {
+      setExtractingPdf(false);
+    }
+  };
 
   const handleLookupSpecs = async () => {
     if (!supabase) {
@@ -873,7 +948,28 @@ export function AdminEquipment() {
                 </div>
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#062044] transition hover:bg-slate-100">
+                  {extractingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0B4DA2]" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5 text-[#0B4DA2]" />
+                  )}
+                  {extractingPdf
+                    ? 'Lendo PDF...'
+                    : 'Extrair de Datasheet PDF (IA)'}
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    disabled={extractingPdf}
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleExtractPdf(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
                 <button
                   type="button"
                   onClick={handleLookupSpecs}
