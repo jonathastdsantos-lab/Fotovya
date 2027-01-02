@@ -13,8 +13,7 @@ alter table public.installers
 create index if not exists idx_installers_city_state
   on public.installers (state, city, status);
 
--- Atualiza view pública para incluir raio de atendimento, nacional e coords
--- (mantém document, email, user_id e cep fora da view pública)
+-- Atualiza view pública ANEXANDO as novas colunas AO FINAL (exigência do PostgreSQL)
 create or replace view public.installers_public as
 select
   id,
@@ -31,11 +30,11 @@ select
   website_url,
   verified,
   status,
+  created_at,
   service_radius_km,
   serves_nationwide,
   latitude,
-  longitude,
-  created_at
+  longitude
 from public.installers
 where status = 'aprovado';
 
