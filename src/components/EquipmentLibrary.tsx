@@ -25,11 +25,20 @@ import {
 } from '../data/equipmentTaxonomy';
 import { supabase } from '../lib/supabaseClient';
 import {
+  evaluateBasicCompatibility,
   fetchEquipmentDocuments,
   fetchEquipmentPriceHistory,
+  type CompatibilityStatus,
   type EquipmentDocumentRow,
   type EquipmentPriceHistoryRow,
 } from '../services/libraryService';
+
+const COMPAT_BADGES: Record<CompatibilityStatus, { label: string; classes: string }> = {
+  compativel: { label: 'Compatível', classes: 'bg-emerald-100 text-emerald-800' },
+  restricoes: { label: 'Compatível com restrições', classes: 'bg-amber-100 text-amber-800' },
+  incompativel: { label: 'Incompatível', classes: 'bg-red-100 text-red-700' },
+  aguardando_validacao: { label: 'Aguardando validação', classes: 'bg-slate-200 text-slate-700' },
+};
 
 interface EquipmentLibraryProps {
   isAdmin?: boolean;
@@ -94,12 +103,14 @@ export function EquipmentLibrary({
 
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [onlyDiffs, setOnlyDiffs] = useState(false);
 
   const [detailItem, setDetailItem] = useState<LibraryEquipmentRow | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('specs');
   const [detailDocs, setDetailDocs] = useState<EquipmentDocumentRow[]>([]);
   const [detailPrices, setDetailPrices] = useState<EquipmentPriceHistoryRow[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [compatTargetId, setCompatTargetId] = useState('');
 
   const [showRefTab, setShowRefTab] = useState<'nenhuma' | 'compatibilidade' | 'normas'>('nenhuma');
 
@@ -133,6 +144,7 @@ export function EquipmentLibrary({
   useEffect(() => {
     if (!detailItem) return;
     setDetailTab('specs');
+    setCompatTargetId('');
     setLoadingDetail(true);
     Promise.all([
       fetchEquipmentDocuments(detailItem.id),
@@ -830,41 +842,105 @@ export function EquipmentLibrary({
                       Nenhuma cotação histórica registrada além do preço médio atual.
                     </p>
                   ) : (
-                    detailPrices.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-200 p-3"
-                      >
+                    <>
+                      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
                         <div>
-                          <p className="font-bold text-[#062044]">
-                            {BRL.format(Number(p.price))}
-                          </p>
-                          <p className="text-slate-500">
-                            {p.supplier || 'Referência'} •{' '}
-                            {new Date(p.quoted_at).toLocaleDateString('pt-BR')}
+                          <span className="text-[10px] text-slate-500">Mínimo</span>
+                          <p className="font-bold text-emerald-700">
+                            {BRL.format(Math.min(...detailPrices.map((p) => Number(p.price))))}
                           </p>
                         </div>
-                        {p.source_url && (
-                          <a
-                            href={p.source_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold text-[#0B4DA2] hover:underline"
-                          >
-                            Fonte
-                          </a>
-                        )}
+                        <div>
+                          <span className="text-[10px] text-slate-500">Média</span>
+                          <p className="font-bold text-[#062044]">
+                            {BRL.format(
+                              detailPrices.reduce((acc, p) => acc + Number(p.price), 0) /
+                                detailPrices.length
+                            )}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-500">Máximo</span>
+                          <p className="font-bold text-amber-700">
+                            {BRL.format(Math.max(...detailPrices.map((p) => Number(p.price))))}
+                          </p>
+                        </div>
                       </div>
-                    ))
+                      {detailPrices.map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between rounded-xl border border-slate-200 p-3"
+                        >
+                          <div>
+                            <p className="font-bold text-[#062044]">
+                              {BRL.format(Number(p.price))}
+                            </p>
+                            <p className="text-slate-500">
+                              {p.supplier || 'Referência'} •{' '}
+                              {new Date(p.quoted_at).toLocaleDateString('pt-BR')}
+                            </p>
+                          </div>
+                          {p.source_url && (
+                            <a
+                              href={p.source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-[#0B4DA2] hover:underline"
+                            >
+                              Fonte
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </>
                   )}
                 </div>
               )}
 
-              {detailTab === 'compat' && (
-                <p className="rounded-xl bg-amber-50 p-4 text-xs text-amber-900">
-                  A validação automática completa depende de tensão, corrente, faixa MPPT e protocolo BMS do datasheet oficial. Consulte a <strong>Matriz de Compatibilidade</strong> no topo da biblioteca antes de fechar o projeto.
-                </p>
-              )}
+              {detailTab === 'compat' && (() => {
+                const target = items.find((i) => i.id === compatTargetId);
+                const evaluation = target
+                  ? evaluateBasicCompatibility(detailItem, target)
+                  : null;
+                return (
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#062044]">
+                        Testar compatibilidade com outro equipamento:
+                      </label>
+                      <select
+                        value={compatTargetId}
+                        onChange={(e) => setCompatTargetId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#0B4DA2] focus:bg-white"
+                      >
+                        <option value="">Selecione um equipamento...</option>
+                        {items
+                          .filter((i) => i.id !== detailItem.id)
+                          .map((i) => (
+                            <option key={i.id} value={i.id}>
+                              [{DB_CATEGORY_LABELS[i.category] ?? i.category}] {i.brand} {i.model}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {evaluation && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${COMPAT_BADGES[evaluation.status].classes}`}
+                        >
+                          {COMPAT_BADGES[evaluation.status].label}
+                        </span>
+                        <p className="mt-2 text-slate-700">{evaluation.reason}</p>
+                      </div>
+                    )}
+
+                    <p className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-900">
+                      Nunca considere a compatibilidade definitiva apenas pela tensão nominal: confirme sempre limites de corrente, Voc, faixa MPPT e protocolo BMS no datasheet oficial.
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
@@ -908,9 +984,20 @@ export function EquipmentLibrary({
               <X className="h-5 w-5" />
             </button>
 
-            <h2 className="mb-4 text-xl font-bold text-[#062044]">
-              Comparador técnico ({comparedItems.length}/4)
-            </h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 pr-8">
+              <h2 className="text-xl font-bold text-[#062044]">
+                Comparador técnico ({comparedItems.length}/4)
+              </h2>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={onlyDiffs}
+                  onChange={(e) => setOnlyDiffs(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Mostrar apenas diferenças
+              </label>
+            </div>
 
             <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
@@ -934,18 +1021,31 @@ export function EquipmentLibrary({
                     </td>
                   ))}
                 </tr>
-                {compareSpecKeys.map((specKey) => (
-                  <tr key={specKey}>
-                    <td className="px-3 py-2 font-medium text-slate-500">
-                      {SPEC_FIELD_LABELS[specKey] ?? specKey}
-                    </td>
-                    {comparedItems.map((item) => (
-                      <td key={item.id} className="px-3 py-2 text-[#062044]">
-                        {formatSpecValue(item.specs?.[specKey])}
+                {compareSpecKeys.map((specKey) => {
+                  const vals = comparedItems.map((i) =>
+                    formatSpecValue(i.specs?.[specKey])
+                  );
+                  const hasDiff = new Set(vals).size > 1;
+                  if (onlyDiffs && !hasDiff) return null;
+                  return (
+                    <tr
+                      key={specKey}
+                      className={hasDiff ? 'bg-amber-50/50' : ''}
+                    >
+                      <td className="px-3 py-2 font-medium text-slate-500">
+                        {SPEC_FIELD_LABELS[specKey] ?? specKey}
                       </td>
-                    ))}
-                  </tr>
-                ))}
+                      {vals.map((v, idx) => (
+                        <td
+                          key={`${comparedItems[idx].id}-${specKey}`}
+                          className="px-3 py-2 text-[#062044]"
+                        >
+                          {v}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
 

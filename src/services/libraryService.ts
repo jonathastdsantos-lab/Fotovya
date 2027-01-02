@@ -173,6 +173,79 @@ export function evaluateBasicCompatibility(
     };
   }
 
+  // Painel + Controlador MPPT
+  if (pair.includes('painel') && pair.includes('controlador')) {
+    const panel = a.category === 'painel' ? a : b;
+    const ctrl = a.category === 'painel' ? b : a;
+    const voc = Number(panel.specs?.voc ?? 0);
+    const maxPvV = Number(ctrl.specs?.max_pv_v ?? 0);
+    if (!voc || !maxPvV) {
+      return {
+        status: 'aguardando_validacao',
+        reason: 'Informe Voc do painel e tensão máxima FV do controlador.',
+      };
+    }
+    if (voc > maxPvV) {
+      return {
+        status: 'incompativel',
+        reason: `Voc de 1 painel (${voc}V) excede o limite do controlador (${maxPvV}V).`,
+      };
+    }
+    const maxInSeries = Math.floor(maxPvV / (voc * 1.15));
+    return {
+      status: 'restricoes',
+      reason: `Compatível com até ~${Math.max(1, maxInSeries)} painel(is) em série (margem térmica de 15%). Confirme Isc e potência máx. no datasheet.`,
+    };
+  }
+
+  // Painel + Estação Portátil
+  if (pair.includes('painel') && pair.includes('estacao_portatil')) {
+    const panel = a.category === 'painel' ? a : b;
+    const station = a.category === 'painel' ? b : a;
+    const panelW = Number(panel.specs?.power_w ?? 0);
+    const maxSolarW = Number(station.specs?.input_solar_w ?? 0);
+    if (!panelW || !maxSolarW) {
+      return {
+        status: 'aguardando_validacao',
+        reason: 'Verifique faixa de tensão solar, corrente máxima e conectores no manual.',
+      };
+    }
+    if (panelW > maxSolarW) {
+      return {
+        status: 'incompativel',
+        reason: `Potência do painel (${panelW}W) acima da entrada solar máxima da estação (${maxSolarW}W).`,
+      };
+    }
+    return {
+      status: 'restricoes',
+      reason: `Potência dentro do limite (${panelW}W ≤ ${maxSolarW}W). Confirme obrigatoriamente Voc, corrente máxima e tipo de conector (MC4/XT60).`,
+    };
+  }
+
+  // Proteção + Bateria
+  if (pair.includes('protecao') && pair.includes('bateria')) {
+    const prot = a.category === 'protecao' ? a : b;
+    const bat = a.category === 'protecao' ? b : a;
+    const maxV = Number(prot.specs?.max_v ?? 0);
+    const batV = Number(bat.specs?.voltage ?? 0);
+    if (!maxV || !batV) {
+      return {
+        status: 'aguardando_validacao',
+        reason: 'Confirme se o dispositivo é adequado para corrente contínua (CC) e sua capacidade de interrupção.',
+      };
+    }
+    if (batV > maxV) {
+      return {
+        status: 'incompativel',
+        reason: `Tensão do banco (${batV}V) excede a tensão máxima da proteção (${maxV}V).`,
+      };
+    }
+    return {
+      status: 'restricoes',
+      reason: `Tensão suportada (${batV}V ≤ ${maxV}V). Valide corrente nominal, curva e capacidade de interrupção CC.`,
+    };
+  }
+
   return {
     status: 'aguardando_validacao',
     reason: 'Valide limites elétricos, faixa MPPT e instruções do datasheet oficial.',
