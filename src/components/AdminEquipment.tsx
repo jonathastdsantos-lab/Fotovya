@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminCsvImportModal } from './AdminCsvImportModal';
+import { AdminEquipmentDocsModal } from './AdminEquipmentDocsModal';
 import { supabase } from '../lib/supabaseClient';
 import type { EquipmentCategory } from '../data/mockCatalog';
 
@@ -72,6 +74,7 @@ export function AdminEquipment() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const [docsTarget, setDocsTarget] = useState<{ id: string; label: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -709,6 +712,20 @@ export function AdminEquipment() {
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
+                        onClick={() =>
+                          setDocsTarget({
+                            id: item.id,
+                            label: `${item.brand} ${item.model}`,
+                          })
+                        }
+                        title="Documentos, imagens e histórico de preços"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:border-fotovya-blue hover:bg-blue-50 hover:text-fotovya-blue"
+                      >
+                        <FileText className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => openEditModal(item)}
                         title="Editar"
                         className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:border-fotovya-blue hover:bg-blue-50 hover:text-fotovya-blue"
@@ -745,6 +762,14 @@ export function AdminEquipment() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {docsTarget && (
+        <AdminEquipmentDocsModal
+          equipmentId={docsTarget.id}
+          equipmentLabel={docsTarget.label}
+          onClose={() => setDocsTarget(null)}
+        />
       )}
 
       {/* Modal de Importação CSV em Lote */}
