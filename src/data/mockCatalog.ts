@@ -323,6 +323,11 @@ export function buildOnGridBom(
     roofType: RoofType;
   }
 ): RecommendedBomItem[] {
+  // Não recomenda inversor, string box ou cabos se o consumo <= taxa mínima
+  if (params.panelCount <= 0) {
+    return [];
+  }
+
   const items: RecommendedBomItem[] = [];
   const panel = selectPanelByPower(catalog, params.panelPowerWatts);
 
@@ -547,22 +552,25 @@ export function buildOffGridBom(
     });
   }
 
-  // Inversor Off-Grid
-  const offInverters = catalog
-    .filter((i) => i.category === 'inversor_off_grid')
+  // Inversor Off-Grid — deve respeitar rigorosamente a tensão do banco (battery_v)
+  const offInvertersByVoltage = catalog
+    .filter(
+      (i) =>
+        i.category === 'inversor_off_grid' &&
+        Number(i.specs.battery_v) === params.batteryVoltage
+    )
     .sort((a, b) => Number(a.specs.continuous_w) - Number(b.specs.continuous_w));
 
   const chosenInverter =
-    offInverters.find(
+    offInvertersByVoltage.find(
       (inv) =>
-        Number(inv.specs.battery_v) === params.batteryVoltage &&
         Number(inv.specs.continuous_w) >= params.minInverterContinuousWatts &&
         Number(inv.specs.peak_w) >= params.minInverterPeakWatts
     ) ??
-    offInverters.find(
+    offInvertersByVoltage.find(
       (inv) => Number(inv.specs.continuous_w) >= params.minInverterContinuousWatts
     ) ??
-    offInverters[offInverters.length - 1];
+    offInvertersByVoltage[offInvertersByVoltage.length - 1];
 
   if (chosenInverter) {
     items.push({
@@ -577,7 +585,20 @@ export function buildOffGridBom(
       totalPrice: chosenInverter.priceAvg,
       imageUrl: chosenInverter.imageUrl,
       buyUrl: chosenInverter.buyUrl,
-      notes: `Verifique compatibilidade com tensão do banco (${params.batteryVoltage}V) e pico de ${params.minInverterPeakWatts}W.`,
+      notes: `Compatível com banco ${params.batteryVoltage}V e pico de ${params.minInverterPeakWatts}W.`,
+    });
+  } else {
+    items.push({
+      id: `bom-inv-off-needed-${params.batteryVoltage}`,
+      equipmentId: '',
+      category: 'inversor_off_grid',
+      name: `Inversor Onda Senoidal Pura ${params.batteryVoltage}V (mín. ${params.minInverterContinuousWatts}W)`,
+      brand: 'Especificação recomendada',
+      summary: `Mín. ${params.minInverterContinuousWatts}W contínuos • ${params.minInverterPeakWatts}W de pico • Entrada ${params.batteryVoltage}V`,
+      qty: 1,
+      unitPrice: 0,
+      totalPrice: 0,
+      notes: `Nenhum inversor ${params.batteryVoltage}V cadastrado no catálogo ainda. Considere usar banco 48V ou cotar este modelo ${params.batteryVoltage}V.`,
     });
   }
 

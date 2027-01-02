@@ -599,7 +599,17 @@ export function ProjectResult({
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
-          {bomItems.map((item) => (
+          {bomItems.length === 0 ? (
+            <div className="col-span-full rounded-xl border border-blue-200 bg-blue-50/60 p-5 text-sm text-[#062044]">
+              <p className="font-bold">
+                Sistema On-Grid não necessário para este consumo
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                O consumo médio informado ({data.monthlyKwh} kWh/mês) é igual ou inferior ao custo de disponibilidade mínimo da concessionária ({getAvailabilityCostKwh(data.phase)} kWh/mês). Por isso nenhum equipamento foi recomendado.
+              </p>
+            </div>
+          ) : (
+            bomItems.map((item) => (
             <div
               key={item.id}
               className="flex gap-3.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4"
@@ -632,10 +642,16 @@ export function ProjectResult({
                   <p className="mt-1.5 text-xs font-medium text-blue-700">{item.notes}</p>
                 )}
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-xs">
-                  <span className="text-slate-500">Unit.: {BRL.format(item.unitPrice)}</span>
+                  <span className="text-slate-500">
+                    {item.unitPrice > 0
+                      ? `Unit.: ${BRL.format(item.unitPrice)}`
+                      : 'Preço sob consulta'}
+                  </span>
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-slate-900">
-                      Total: {BRL.format(item.totalPrice)}
+                      {item.totalPrice > 0
+                        ? `Total: ${BRL.format(item.totalPrice)}`
+                        : 'Cotar item'}
                     </span>
                     {item.buyUrl && (
                       <a
@@ -652,7 +668,8 @@ export function ProjectResult({
                 </div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
         <p className="mt-4 text-xs text-slate-500">
           * Não inclui mão de obra de instalação, projeto/ART/TRT (no On-Grid) nem itens menores de infraestrutura (eletrodutos, conectores extras, hastes de aterramento).
