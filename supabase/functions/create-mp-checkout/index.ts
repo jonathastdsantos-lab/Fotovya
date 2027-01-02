@@ -8,10 +8,10 @@ const corsHeaders = {
 
 // Catálogo autoritativo no servidor (nunca confiar no valor vindo do frontend)
 const SERVER_PLANS: Record<string, { title: string; unitPrice: number }> = {
-  pro: { title: 'Solar Pro (30 dias)', unitPrice: 29.9 },
-  passe_projeto: { title: 'Passe Único Projeto (60 dias)', unitPrice: 49.9 },
-  instalador_pro: { title: 'Instalador Pro (30 dias)', unitPrice: 99.0 },
-  empresa: { title: 'Empresa Integradora (30 dias)', unitPrice: 249.0 },
+  pro: { title: 'Solar Pro (30 dias)', unitPrice: 14.9 },
+  passe_projeto: { title: 'Passe Único Projeto (60 dias)', unitPrice: 24.9 },
+  instalador_pro: { title: 'Instalador Pro (30 dias)', unitPrice: 49.9 },
+  empresa: { title: 'Empresa Integradora (30 dias)', unitPrice: 129.0 },
 };
 
 serve(async (req) => {

@@ -56,12 +56,12 @@ const CLIENT_PLANS: PlanCard[] = [
   {
     key: 'pro',
     title: 'Solar Pro',
-    price: 'R$ 29,90',
+    price: 'R$ 14,90',
     period: '/mês',
     badge: 'Mais escolhido',
     subtitle: 'Para quem quer comparar cenários e acompanhar expansões.',
     highlighted: true,
-    amountCents: 2990,
+    amountCents: 1490,
     features: [
       'Análises ilimitadas na Consultoria IA',
       'Projetos salvos ilimitados',
@@ -74,10 +74,10 @@ const CLIENT_PLANS: PlanCard[] = [
   {
     key: 'passe_projeto',
     title: 'Passe Único Projeto',
-    price: 'R$ 49,90',
+    price: 'R$ 24,90',
     period: ' pagamento único (60 dias)',
     subtitle: 'Sem mensalidade recorrente. Libere tudo para fechar seu projeto.',
-    amountCents: 4990,
+    amountCents: 2490,
     features: [
       'Tudo do plano Solar Pro por 60 dias',
       'Sem renovação automática',
@@ -92,12 +92,12 @@ const INSTALLER_PLANS: PlanCard[] = [
   {
     key: 'instalador_pro',
     title: 'Instalador Pro',
-    price: 'R$ 99,00',
+    price: 'R$ 49,90',
     period: '/mês',
     badge: '60 dias grátis no lançamento',
     subtitle: 'Para técnicos autônomos e pequenas equipes.',
     highlighted: true,
-    amountCents: 9900,
+    amountCents: 4990,
     features: [
       'Contatos ilimitados na sua cidade e região',
       'Selo "Verificado Fotovya" no topo das buscas',
@@ -109,10 +109,10 @@ const INSTALLER_PLANS: PlanCard[] = [
   {
     key: 'empresa',
     title: 'Empresa Integradora',
-    price: 'R$ 249,00',
+    price: 'R$ 129,00',
     period: '/mês',
     subtitle: 'Para empresas de engenharia com atuação regional.',
-    amountCents: 24900,
+    amountCents: 12900,
     features: [
       'Tudo do Instalador Pro',
       'Cobertura em múltiplas cidades ou estado inteiro',

@@ -5,10 +5,10 @@ const PLAN_CONFIG: Record<
   string,
   { dbPlan: 'pro' | 'empresa'; limit: number; days: number; unitPrice: number }
 > = {
-  pro: { dbPlan: 'pro', limit: 999, days: 30, unitPrice: 29.9 },
-  passe_projeto: { dbPlan: 'pro', limit: 999, days: 60, unitPrice: 49.9 },
-  instalador_pro: { dbPlan: 'empresa', limit: 999, days: 30, unitPrice: 99.0 },
-  empresa: { dbPlan: 'empresa', limit: 999, days: 30, unitPrice: 249.0 },
+  pro: { dbPlan: 'pro', limit: 999, days: 30, unitPrice: 14.9 },
+  passe_projeto: { dbPlan: 'pro', limit: 999, days: 60, unitPrice: 24.9 },
+  instalador_pro: { dbPlan: 'empresa', limit: 999, days: 30, unitPrice: 49.9 },
+  empresa: { dbPlan: 'empresa', limit: 999, days: 30, unitPrice: 129.0 },
 };
 
 const UUID_REGEX =
