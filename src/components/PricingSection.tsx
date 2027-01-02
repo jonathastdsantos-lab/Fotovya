@@ -156,11 +156,9 @@ export function PricingSection({
       const { data, error: fnError } = await supabase.functions.invoke<{
         paymentUrl?: string;
         error?: string;
-      }>('create-pagbank-checkout', {
+      }>('create-mp-checkout', {
         body: {
           planKey: plan.key,
-          planTitle: plan.title,
-          amountCents: plan.amountCents,
         },
       });
 
@@ -168,7 +166,7 @@ export function PricingSection({
         throw new Error(
           fnError?.message ||
             data?.error ||
-            'Checkout do PagBank ainda não publicado.'
+            'Não foi possível iniciar o checkout do Mercado Pago.'
         );
       }
 
@@ -177,7 +175,7 @@ export function PricingSection({
       setError(
         err instanceof Error
           ? err.message
-          : 'Erro ao conectar com o PagBank.'
+          : 'Erro ao conectar com o Mercado Pago.'
       );
     } finally {
       setLoadingPlan(null);
@@ -198,7 +196,7 @@ export function PricingSection({
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           Comece grátis ou libere recursos avançados com pagamento seguro via{' '}
-          <strong>Pix ou Cartão (PagBank)</strong>.
+          <strong>Pix ou Cartão (Mercado Pago)</strong>.
         </p>
 
         {/* Seletor Clientes vs Instaladores */}
@@ -342,7 +340,7 @@ export function PricingSection({
 
       <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-500">
         <ShieldCheck className="h-4 w-4 text-emerald-600" />
-        <span>Pagamento processado com segurança via PagBank (Pix e Cartão).</span>
+        <span>Pagamento processado com segurança via Mercado Pago (Pix, Cartão e Saldo).</span>
       </div>
     </section>
   );
