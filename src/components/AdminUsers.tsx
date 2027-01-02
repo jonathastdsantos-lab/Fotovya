@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Users } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { notifyAdminEmail } from '../utils/adminNotify';
 
 type UserPlan = 'gratuito' | 'pro' | 'empresa';
 
@@ -73,6 +74,17 @@ export function AdminUsers() {
         u.id === userId ? { ...u, plan: newPlan, ai_analyses_limit: newLimit } : u
       )
     );
+    const targetUser = users.find((u) => u.id === userId);
+    notifyAdminEmail({
+      eventType: 'alteracao',
+      title: `Plano alterado para ${newPlan.toUpperCase()}`,
+      details: {
+        Usuário: targetUser?.email ?? userId,
+        'Plano anterior': targetUser?.plan ?? '—',
+        'Novo plano': newPlan,
+        'Novo limite IA': newLimit,
+      },
+    });
     setFeedback(`Plano atualizado para "${newPlan.toUpperCase()}".`);
     setTimeout(() => setFeedback(null), 3000);
   };

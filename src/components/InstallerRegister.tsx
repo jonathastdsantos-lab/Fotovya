@@ -17,6 +17,7 @@ import {
   type InstallerKind,
   type MarketplaceSystemType,
 } from '../services/installerService';
+import { notifyAdminEmail } from '../utils/adminNotify';
 
 interface InstallerRegisterProps {
   onRequireAuth?: (afterLogin: () => void) => void;
@@ -127,6 +128,19 @@ export function InstallerRegister({
         registration_number: registrationNumber.trim() || undefined,
         website_url: websiteUrl.trim() || undefined,
         bio: bio.trim() || undefined,
+      });
+
+      notifyAdminEmail({
+        eventType: 'cadastro',
+        title: `Novo instalador pendente: ${businessName.trim()}`,
+        details: {
+          Tipo: kind === 'empresa' ? 'Empresa Integradora' : 'Autônomo',
+          Responsável: contactName.trim(),
+          Email: email.trim(),
+          WhatsApp: whatsapp.trim(),
+          Local: `${city.trim()} - ${state}`,
+          Raio: servesNationwide ? 'Todo o Brasil' : `${serviceRadiusKm} km`,
+        },
       });
 
       setSubmitted(true);

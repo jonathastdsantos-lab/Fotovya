@@ -14,6 +14,35 @@ const PLAN_CONFIG: Record<
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const INADIMPLENCIA_STATUSES = [
+  'rejected',
+  'cancelled',
+  'refunded',
+  'charged_back',
+];
+
+async function notifyAdminPaymentEvent(payload: {
+  eventType: 'pagamento' | 'inadimplencia';
+  title: string;
+  details: Record<string, unknown>;
+}) {
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    if (!supabaseUrl || !serviceKey) return;
+    await fetch(`${supabaseUrl}/functions/v1/notify-admin-email`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Nunca falha o webhook por causa de notificação
+  }
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
@@ -70,6 +99,19 @@ serve(async (req) => {
     const payment = await verifyRes.json();
 
     if (payment?.status !== 'approved') {
+      if (INADIMPLENCIA_STATUSES.includes(String(payment?.status))) {
+        await notifyAdminPaymentEvent({
+          eventType: 'inadimplencia',
+          title: `Pagamento ${payment.status} (ID ${paymentId})`,
+          details: {
+            'ID Pagamento': paymentId,
+            Status: payment.status,
+            Valor: `R$ ${Number(payment?.transaction_amount ?? 0).toFixed(2)}`,
+            Referência: payment?.external_reference ?? '—',
+            'E-mail pagador': payment?.payer?.email ?? '—',
+          },
+        });
+      }
       return new Response(`ignored: status ${payment?.status}`, { status: 200 });
     }
 
@@ -110,6 +152,19 @@ serve(async (req) => {
     if (updateError) {
       throw new Error(`Erro ao atualizar plano: ${updateError.message}`);
     }
+
+    await notifyAdminPaymentEvent({
+      eventType: 'pagamento',
+      title: `Pagamento aprovado — ${planKey}`,
+      details: {
+        'ID Pagamento': paymentId,
+        Plano: `${planKey} (${config.dbPlan})`,
+        Valor: `R$ ${paidAmount.toFixed(2)}`,
+        'Usuário ID': userId,
+        'E-mail pagador': payment?.payer?.email ?? '—',
+        'Expira em': expiresAt.toLocaleDateString('pt-BR'),
+      },
+    });
 
     return new Response('ok', { status: 200 });
   } catch (err) {
