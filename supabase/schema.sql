@@ -29,6 +29,8 @@ create table public.profiles (
   ai_analyses_used integer not null default 0,
   ai_analyses_limit integer not null default 3,
   plan_expires_at timestamptz,
+  signup_source text,
+  signup_ref text,
   created_at timestamptz not null default now()
 );
 

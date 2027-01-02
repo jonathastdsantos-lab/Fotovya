@@ -29,7 +29,7 @@ import { PricingSection } from './components/PricingSection';
 import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
-import { captureAttribution } from './utils/attribution';
+import { captureAttribution, getSavedAttribution } from './utils/attribution';
 import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 
 const AdminDashboard = lazy(() =>
@@ -221,12 +221,24 @@ export function App() {
       }
       const { data } = await supabase
         .from('profiles')
-        .select('role, plan')
+        .select('role, plan, signup_source')
         .eq('id', currentUser.id)
         .maybeSingle();
 
       setIsAdmin(data?.role === 'admin');
       setUserPlan((data?.plan as string | undefined) ?? 'gratuito');
+
+      // Persiste origem (UTM / parceiro) uma única vez no primeiro login
+      const attr = getSavedAttribution();
+      if (attr && !data?.signup_source) {
+        void supabase
+          .from('profiles')
+          .update({
+            signup_source: attr.source,
+            signup_ref: attr.ref ?? null,
+          })
+          .eq('id', currentUser.id);
+      }
     };
 
     supabase.auth.getUser().then(({ data }) => {
