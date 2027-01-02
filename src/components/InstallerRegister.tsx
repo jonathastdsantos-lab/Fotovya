@@ -12,6 +12,7 @@ import {
 import { BRAZIL_STATES_HSP } from '../data/mockCatalog';
 import { supabase } from '../lib/supabaseClient';
 import {
+  geocodeCityState,
   registerInstaller,
   type InstallerKind,
   type MarketplaceSystemType,
@@ -40,6 +41,10 @@ export function InstallerRegister({
   const [whatsapp, setWhatsapp] = useState('');
   const [state, setState] = useState('SP');
   const [city, setCity] = useState('');
+  const [cep, setCep] = useState('');
+  const [cepLoading, setCepLoading] = useState(false);
+  const [serviceRadiusKm, setServiceRadiusKm] = useState(50);
+  const [servesNationwide, setServesNationwide] = useState(false);
   const [serviceAreasText, setServiceAreasText] = useState('');
   const [specialties, setSpecialties] = useState<MarketplaceSystemType[]>([
     'on_grid',
@@ -58,6 +63,35 @@ export function InstallerRegister({
     );
   };
 
+  const handleCepChange = async (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+    const formatted =
+      digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+    setCep(formatted);
+
+    if (digits.length === 8) {
+      setCepLoading(true);
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            localidade?: string;
+            uf?: string;
+            erro?: boolean;
+          };
+          if (!data.erro) {
+            if (data.localidade) setCity(data.localidade);
+            if (data.uf) setState(data.uf.toUpperCase());
+          }
+        }
+      } catch {
+        // Fallback silencioso: usuário pode preencher cidade/UF manualmente
+      } finally {
+        setCepLoading(false);
+      }
+    }
+  };
+
   const performSubmit = async () => {
     setError(null);
     if (specialties.length === 0) {
@@ -72,6 +106,8 @@ export function InstallerRegister({
         .map((item) => item.trim())
         .filter(Boolean);
 
+      const coords = await geocodeCityState(city.trim(), state);
+
       await registerInstaller({
         kind,
         business_name: businessName.trim(),
@@ -81,6 +117,11 @@ export function InstallerRegister({
         whatsapp: whatsapp.trim(),
         state,
         city: city.trim(),
+        cep: cep.replace(/\D/g, '') || undefined,
+        latitude: coords?.lat ?? null,
+        longitude: coords?.lon ?? null,
+        service_radius_km: serviceRadiusKm,
+        serves_nationwide: servesNationwide,
         service_areas: areas.length > 0 ? areas : [city.trim()],
         specialties,
         registration_number: registrationNumber.trim() || undefined,
@@ -318,6 +359,32 @@ export function InstallerRegister({
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label
+              htmlFor="inst-cep"
+              className="mb-1 block text-xs font-semibold text-slate-700"
+            >
+              CEP (auto-preenche cidade/UF)
+            </label>
+            <input
+              id="inst-cep"
+              name="inst-cep"
+              type="text"
+              inputMode="numeric"
+              value={cep}
+              onChange={(e) => {
+                void handleCepChange(e.target.value);
+              }}
+              placeholder="00000-000"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#0B4DA2] focus:bg-white"
+            />
+            {cepLoading && (
+              <span className="mt-1 block text-[11px] text-[#0B4DA2]">
+                Buscando endereço...
+              </span>
+            )}
+          </div>
+
+          <div>
+            <label
               htmlFor="inst-state"
               className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700"
             >
@@ -326,6 +393,7 @@ export function InstallerRegister({
             </label>
             <select
               id="inst-state"
+              name="inst-state"
               value={state}
               onChange={(e) => setState(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#0B4DA2] focus:bg-white"
@@ -338,7 +406,7 @@ export function InstallerRegister({
             </select>
           </div>
 
-          <div className="sm:col-span-2">
+          <div>
             <label
               htmlFor="inst-city"
               className="mb-1 block text-xs font-semibold text-slate-700"
@@ -347,6 +415,7 @@ export function InstallerRegister({
             </label>
             <input
               id="inst-city"
+              name="inst-city"
               type="text"
               required
               value={city}
@@ -355,6 +424,40 @@ export function InstallerRegister({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#0B4DA2] focus:bg-white"
             />
           </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="inst-radius"
+              className="mb-1 block text-xs font-semibold text-slate-700"
+            >
+              Raio de atendimento (km)
+            </label>
+            <select
+              id="inst-radius"
+              name="inst-radius"
+              value={serviceRadiusKm}
+              onChange={(e) => setServiceRadiusKm(Number(e.target.value))}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#0B4DA2] focus:bg-white"
+            >
+              <option value={30}>Até 30 km</option>
+              <option value={50}>Até 50 km</option>
+              <option value={100}>Até 100 km</option>
+              <option value={200}>Até 200 km</option>
+              <option value={500}>Até 500 km</option>
+            </select>
+          </div>
+
+          <label className="flex items-center gap-2.5 self-end rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={servesNationwide}
+              onChange={(e) => setServesNationwide(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-[#0B4DA2]"
+            />
+            Atendo todo o Brasil
+          </label>
         </div>
 
         <div>

@@ -15,6 +15,11 @@ export interface InstallerRow {
   whatsapp: string;
   state: string;
   city: string;
+  cep?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  service_radius_km?: number;
+  serves_nationwide?: boolean;
   service_areas: string[];
   specialties: MarketplaceSystemType[];
   registration_number: string | null;
@@ -34,6 +39,11 @@ export interface RegisterInstallerPayload {
   whatsapp: string;
   state: string;
   city: string;
+  cep?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  service_radius_km?: number;
+  serves_nationwide?: boolean;
   service_areas: string[];
   specialties: MarketplaceSystemType[];
   registration_number?: string;
@@ -126,10 +136,6 @@ export async function sendQuoteRequest(payload: {
 }
 
 export interface InstallerWithDistance extends InstallerRow {
-  service_radius_km?: number;
-  serves_nationwide?: boolean;
-  latitude?: number | null;
-  longitude?: number | null;
   distanceKm: number | null;
   proximityLabel: string;
   proximityRank: number; // 1 = Mesma cidade, 2 = Região/Vizinho, 3 = Mesmo estado, 4 = Nacional
