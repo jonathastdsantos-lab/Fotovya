@@ -199,6 +199,18 @@ export const SPEC_FIELD_LABELS: Record<string, string> = {
   panels_per_kit: 'Painéis por kit',
   flow_m3h: 'Vazão (m³/h)',
   head_mca: 'Altura manométrica (mca)',
+  material: 'Material',
+};
+
+const SPEC_VALUE_LABELS: Record<string, string> = {
+  litio_lifepo4: 'Lítio LiFePO4',
+  chumbo_estacionaria: 'Chumbo estacionária',
+  monofasico: 'Monofásico',
+  bifasico: 'Bifásico',
+  trifasico: 'Trifásico',
+  ceramico: 'Cerâmico',
+  metalico: 'Metálico',
+  fibrocimento: 'Fibrocimento',
 };
 
 export const COMPATIBILITY_RULES = [
@@ -230,5 +242,6 @@ export const TECHNICAL_STANDARDS = [
 export function formatSpecValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
   if (value === null || value === undefined || value === '') return '—';
-  return String(value);
+  const str = String(value);
+  return SPEC_VALUE_LABELS[str] ?? str;
 }

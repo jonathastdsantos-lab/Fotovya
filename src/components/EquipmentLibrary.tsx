@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Lock,
   Package,
   Scale,
   Search,
@@ -42,6 +43,8 @@ const COMPAT_BADGES: Record<CompatibilityStatus, { label: string; classes: strin
 };
 
 interface EquipmentLibraryProps {
+  isAuthenticated?: boolean;
+  onRequireAuth?: () => void;
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
 }
@@ -86,7 +89,11 @@ const APP_FILTERS = [
 type SortOption = 'brand' | 'model' | 'price_asc' | 'price_desc' | 'updated';
 type DetailTab = 'specs' | 'docs' | 'prices' | 'compat' | 'substitutes';
 
+const FREE_PREVIEW_LIMIT = 6;
+
 export function EquipmentLibrary({
+  isAuthenticated = false,
+  onRequireAuth,
   isAdmin = false,
   onOpenAdmin,
 }: EquipmentLibraryProps) {
@@ -243,12 +250,29 @@ export function EquipmentLibrary({
   }, [items, selectedMacro, brandFilter, appFilter, search, statusFilter, sortBy]);
 
   const toggleCompare = (id: string) => {
+    if (!isAuthenticated) {
+      onRequireAuth?.();
+      return;
+    }
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((item) => item !== id);
       if (prev.length >= 4) return prev;
       return [...prev, id];
     });
   };
+
+  const openDetails = (item: LibraryEquipmentRow) => {
+    if (!isAuthenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    setDetailItem(item);
+  };
+
+  const visibleItems = isAuthenticated
+    ? filtered
+    : filtered.slice(0, FREE_PREVIEW_LIMIT);
+  const lockedCount = Math.max(0, filtered.length - visibleItems.length);
 
   const comparedItems = items.filter((i) => compareIds.includes(i.id));
   const compareSpecKeys = Array.from(
@@ -383,10 +407,13 @@ export function EquipmentLibrary({
       )}
 
       {/* Barra de Pesquisa e Filtros Avançados */}
-      <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
+            id="library-search"
+            name="library-search"
+            aria-label="Buscar equipamento por marca, modelo, subcategoria ou SKU"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -396,6 +423,9 @@ export function EquipmentLibrary({
         </div>
 
         <select
+          id="library-brand-filter"
+          name="library-brand-filter"
+          aria-label="Filtrar por fabricante"
           value={brandFilter}
           onChange={(e) => setBrandFilter(e.target.value)}
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
@@ -409,6 +439,9 @@ export function EquipmentLibrary({
         </select>
 
         <select
+          id="library-app-filter"
+          name="library-app-filter"
+          aria-label="Filtrar por aplicação"
           value={appFilter}
           onChange={(e) => setAppFilter(e.target.value)}
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
@@ -421,6 +454,26 @@ export function EquipmentLibrary({
         </select>
 
         <select
+          id="library-status-filter"
+          name="library-status-filter"
+          aria-label="Filtrar por status técnico"
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(
+              e.target.value as 'todos' | 'confirmado' | 'referencia'
+            )
+          }
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
+        >
+          <option value="todos">Todos status</option>
+          <option value="confirmado">Datasheet confirmado</option>
+          <option value="referencia">Referência técnica</option>
+        </select>
+
+        <select
+          id="library-sort"
+          name="library-sort"
+          aria-label="Ordenar equipamentos"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as SortOption)}
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
@@ -433,26 +486,12 @@ export function EquipmentLibrary({
         </select>
       </div>
 
-      {/* Sub-barra: status, alternância Cards/Tabela e Comparar */}
+      {/* Sub-barra: contagem, alternância Cards/Tabela e Comparar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(
-                e.target.value as 'todos' | 'confirmado' | 'referencia'
-              )
-            }
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
-          >
-            <option value="todos">Todos status técnicos</option>
-            <option value="confirmado">Datasheet confirmado</option>
-            <option value="referencia">Referência técnica</option>
-          </select>
-          <span className="text-xs text-slate-500">
-            Exibindo <strong>{filtered.length}</strong> de {items.length}
-          </span>
-        </div>
+        <span className="text-xs text-slate-500">
+          Exibindo <strong>{visibleItems.length}</strong> de {filtered.length}{' '}
+          {!isAuthenticated && lockedCount > 0 ? '(prévia gratuita)' : 'equipamentos'}
+        </span>
 
         <div className="flex items-center gap-2">
           {compareIds.length > 0 && (
@@ -548,7 +587,7 @@ export function EquipmentLibrary({
         </div>
       ) : viewMode === 'cards' ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => {
+          {visibleItems.map((item) => {
             const isSelected = compareIds.includes(item.id);
             const confirmed = item.data_status === 'confirmado';
             return (
@@ -611,7 +650,7 @@ export function EquipmentLibrary({
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                   <button
                     type="button"
-                    onClick={() => setDetailItem(item)}
+                    onClick={() => openDetails(item)}
                     className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#062044] transition hover:bg-slate-200"
                   >
                     <FileText className="h-3.5 w-3.5" />
@@ -664,7 +703,7 @@ export function EquipmentLibrary({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((item) => {
+              {visibleItems.map((item) => {
                 const isSelected = compareIds.includes(item.id);
                 return (
                   <tr key={item.id} className="hover:bg-slate-50/70">
@@ -690,7 +729,7 @@ export function EquipmentLibrary({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setDetailItem(item)}
+                          onClick={() => openDetails(item)}
                           className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-[#062044] hover:bg-slate-200"
                         >
                           Detalhes
@@ -713,6 +752,31 @@ export function EquipmentLibrary({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Banner de desbloqueio para visitantes sem login */}
+      {!loading && !error && !isAuthenticated && filtered.length > 0 && (
+        <div className="mt-6 rounded-3xl border border-[#FFA000]/40 bg-gradient-to-br from-[#062044] to-[#0B4DA2] p-8 text-center text-white shadow-lg">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFA000]/20 text-[#FFA000]">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h3 className="text-xl font-extrabold sm:text-2xl">
+            {lockedCount > 0
+              ? `Mais ${lockedCount} equipamentos esperando por você`
+              : 'Desbloqueie a Biblioteca Técnica completa'}
+          </h3>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-200">
+            Crie sua conta gratuita ou faça login para acessar todos os <strong>{items.length} equipamentos</strong>, fichas técnicas completas, comparador lado a lado, compatibilidade, histórico de preços e documentos.
+          </p>
+          <button
+            type="button"
+            onClick={() => onRequireAuth?.()}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-6 py-3 text-sm font-bold text-[#062044] shadow-md transition hover:bg-[#FFB703]"
+          >
+            <Lock className="h-4 w-4" />
+            Entrar ou Criar Conta Grátis
+          </button>
         </div>
       )}
 

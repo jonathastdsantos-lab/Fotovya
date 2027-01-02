@@ -732,6 +732,8 @@ export function App() {
         {view === 'library' && (
           <Suspense fallback={<ViewFallback />}>
             <EquipmentLibrary
+              isAuthenticated={Boolean(user)}
+              onRequireAuth={() => openAuthModal()}
               isAdmin={isAdmin}
               onOpenAdmin={() => navigate('admin')}
             />
