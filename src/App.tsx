@@ -731,7 +731,10 @@ export function App() {
 
         {view === 'library' && (
           <Suspense fallback={<ViewFallback />}>
-            <EquipmentLibrary />
+            <EquipmentLibrary
+              isAdmin={isAdmin}
+              onOpenAdmin={() => navigate('admin')}
+            />
           </Suspense>
         )}
 

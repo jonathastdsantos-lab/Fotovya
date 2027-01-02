@@ -5,10 +5,13 @@ import {
   FileText,
   GitCompareArrows,
   Layers,
+  LayoutGrid,
+  List,
   Loader2,
   Package,
   Scale,
   Search,
+  Settings,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -21,6 +24,17 @@ import {
   formatSpecValue,
 } from '../data/equipmentTaxonomy';
 import { supabase } from '../lib/supabaseClient';
+import {
+  fetchEquipmentDocuments,
+  fetchEquipmentPriceHistory,
+  type EquipmentDocumentRow,
+  type EquipmentPriceHistoryRow,
+} from '../services/libraryService';
+
+interface EquipmentLibraryProps {
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
+}
 
 interface LibraryEquipmentRow {
   id: string;
@@ -29,6 +43,7 @@ interface LibraryEquipmentRow {
   brand: string;
   model: string;
   sku?: string | null;
+  description?: string | null;
   specs: Record<string, unknown>;
   price_avg: number;
   image_url: string | null;
@@ -39,8 +54,10 @@ interface LibraryEquipmentRow {
   applications?: string[] | null;
   availability?: string | null;
   data_status?: string | null;
-  is_generic?: boolean | null;
+  review_status?: string | null;
   active: boolean;
+  updated_at?: string | null;
+  created_at?: string | null;
 }
 
 const BRL = new Intl.NumberFormat('pt-BR', {
@@ -48,16 +65,42 @@ const BRL = new Intl.NumberFormat('pt-BR', {
   currency: 'BRL',
 });
 
-export function EquipmentLibrary() {
+const APP_FILTERS = [
+  { value: 'todos', label: 'Todas aplicações' },
+  { value: 'on_grid', label: 'On-Grid' },
+  { value: 'off_grid', label: 'Off-Grid' },
+  { value: 'hibrido', label: 'Híbrido' },
+  { value: 'portatil', label: 'Portátil' },
+];
+
+type SortOption = 'brand' | 'model' | 'price_asc' | 'price_desc' | 'updated';
+type DetailTab = 'specs' | 'docs' | 'prices' | 'compat';
+
+export function EquipmentLibrary({
+  isAdmin = false,
+  onOpenAdmin,
+}: EquipmentLibraryProps) {
   const [items, setItems] = useState<LibraryEquipmentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [selectedMacro, setSelectedMacro] = useState<string>('todos');
+  const [brandFilter, setBrandFilter] = useState<string>('todos');
+  const [appFilter, setAppFilter] = useState<string>('todos');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'confirmado' | 'referencia'>('todos');
+  const [sortBy, setSortBy] = useState<SortOption>('brand');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+
   const [detailItem, setDetailItem] = useState<LibraryEquipmentRow | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('specs');
+  const [detailDocs, setDetailDocs] = useState<EquipmentDocumentRow[]>([]);
+  const [detailPrices, setDetailPrices] = useState<EquipmentPriceHistoryRow[]>([]);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
   const [showRefTab, setShowRefTab] = useState<'nenhuma' | 'compatibilidade' | 'normas'>('nenhuma');
 
   useEffect(() => {
@@ -73,8 +116,8 @@ export function EquipmentLibrary() {
         .from('equipment')
         .select('*')
         .eq('active', true)
-        .order('category', { ascending: true })
-        .order('brand', { ascending: true });
+        .order('brand', { ascending: true })
+        .order('model', { ascending: true });
 
       if (fetchError) {
         setError('Não foi possível carregar a biblioteca de equipamentos.');
@@ -86,6 +129,43 @@ export function EquipmentLibrary() {
 
     void loadCatalog();
   }, []);
+
+  useEffect(() => {
+    if (!detailItem) return;
+    setDetailTab('specs');
+    setLoadingDetail(true);
+    Promise.all([
+      fetchEquipmentDocuments(detailItem.id),
+      fetchEquipmentPriceHistory(detailItem.id),
+    ])
+      .then(([docs, prices]) => {
+        setDetailDocs(docs);
+        setDetailPrices(prices);
+      })
+      .finally(() => setLoadingDetail(false));
+  }, [detailItem]);
+
+  const brands = useMemo(
+    () =>
+      Array.from(new Set(items.map((i) => i.brand.trim()).filter(Boolean))).sort(
+        (a, b) => a.localeCompare(b, 'pt-BR')
+      ),
+    [items]
+  );
+
+  const kpis = useMemo(() => {
+    const uniqueCats = new Set(items.map((i) => i.category)).size;
+    const pendingReview = items.filter(
+      (i) => (i.review_status ?? 'pendente') !== 'revisado' && i.data_status !== 'confirmado'
+    ).length;
+    return {
+      total: items.length,
+      brands: brands.length,
+      categories: uniqueCats,
+      active: items.filter((i) => i.active).length,
+      pendingReview,
+    };
+  }, [items, brands]);
 
   const macroCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -101,9 +181,14 @@ export function EquipmentLibrary() {
     const macroObj = MACRO_CATEGORIES.find((m) => m.id === selectedMacro);
     const term = search.trim().toLowerCase();
 
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       const matchesMacro =
         !macroObj || macroObj.dbCategories.includes(item.category as never);
+      const matchesBrand =
+        brandFilter === 'todos' || item.brand === brandFilter;
+      const matchesApp =
+        appFilter === 'todos' ||
+        (item.applications ?? []).includes(appFilter);
       const matchesTerm =
         !term ||
         item.brand.toLowerCase().includes(term) ||
@@ -113,14 +198,41 @@ export function EquipmentLibrary() {
       const itemStatus = item.data_status ?? 'referencia';
       const matchesStatus =
         statusFilter === 'todos' || itemStatus === statusFilter;
-      return matchesMacro && matchesTerm && matchesStatus;
+      return (
+        matchesMacro &&
+        matchesBrand &&
+        matchesApp &&
+        matchesTerm &&
+        matchesStatus
+      );
     });
-  }, [items, selectedMacro, search, statusFilter]);
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case 'model':
+          return a.model.localeCompare(b.model, 'pt-BR');
+        case 'price_asc':
+          return Number(a.price_avg) - Number(b.price_avg);
+        case 'price_desc':
+          return Number(b.price_avg) - Number(a.price_avg);
+        case 'updated':
+          return String(b.updated_at ?? b.created_at ?? '').localeCompare(
+            String(a.updated_at ?? a.created_at ?? '')
+          );
+        case 'brand':
+        default:
+          return (
+            a.brand.localeCompare(b.brand, 'pt-BR') ||
+            a.model.localeCompare(b.model, 'pt-BR')
+          );
+      }
+    });
+  }, [items, selectedMacro, brandFilter, appFilter, search, statusFilter, sortBy]);
 
   const toggleCompare = (id: string) => {
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= 3) return prev;
+      if (prev.length >= 4) return prev;
       return [...prev, id];
     });
   };
@@ -132,18 +244,33 @@ export function EquipmentLibrary() {
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-8">
-      {/* Banner */}
+      {/* Cabeçalho */}
       <div className="mb-6 rounded-3xl bg-[#062044] p-6 text-white sm:p-8">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FFA000]">
-          <Layers className="h-4 w-4" />
-          Biblioteca Técnica • Fotovya
-        </span>
-        <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
-          Catálogo de equipamentos solares
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">
-          Consulte módulos, inversores, baterias, estações portáteis (Bluetti, EcoFlow), proteções, cabos e estruturas. Compare fichas técnicas e confira regras de compatibilidade e normas.
-        </p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FFA000]">
+              <Layers className="h-4 w-4" />
+              Biblioteca Técnica • Fotovya
+            </span>
+            <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
+              Biblioteca de Equipamentos
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-slate-300">
+              Catálogo técnico de equipamentos para projetos fotovoltaicos: módulos, inversores, baterias, estações portáteis (Bluetti, EcoFlow), proteções, cabos e estruturas.
+            </p>
+          </div>
+
+          {isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FFA000] px-4 py-2.5 text-xs font-bold text-[#062044] transition hover:bg-[#FFB703]"
+            >
+              <Settings className="h-4 w-4" />
+              Gerenciar / Importar
+            </button>
+          )}
+        </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
           <button
@@ -178,6 +305,29 @@ export function EquipmentLibrary() {
             Normas Técnicas (ABNT/NR)
           </button>
         </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[
+          { label: 'Equipamentos', value: kpis.total },
+          { label: 'Fabricantes', value: kpis.brands },
+          { label: 'Categorias ativas', value: kpis.categories },
+          { label: 'Ativos', value: kpis.active },
+          { label: 'Pendentes revisão', value: kpis.pendingReview },
+        ].map((card) => (
+          <div
+            key={card.label}
+            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+          >
+            <span className="text-[11px] font-medium text-slate-500">
+              {card.label}
+            </span>
+            <p className="mt-0.5 text-xl font-extrabold text-[#062044]">
+              {card.value}
+            </p>
+          </div>
+        ))}
       </div>
 
       {/* Painéis de Referência Técnica */}
@@ -219,9 +369,9 @@ export function EquipmentLibrary() {
         </div>
       )}
 
-      {/* Filtros */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
+      {/* Barra de Pesquisa e Filtros Avançados */}
+      <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -233,29 +383,103 @@ export function EquipmentLibrary() {
         </div>
 
         <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(
-              e.target.value as 'todos' | 'confirmado' | 'referencia'
-            )
-          }
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#0B4DA2]"
+          value={brandFilter}
+          onChange={(e) => setBrandFilter(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
         >
-          <option value="todos">Todos os registros</option>
-          <option value="confirmado">Datasheet confirmado</option>
-          <option value="referencia">Referência técnica</option>
+          <option value="todos">Todos fabricantes</option>
+          {brands.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
         </select>
 
-        {compareIds.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowCompareModal(true)}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FFA000] px-4 py-2.5 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
+        <select
+          value={appFilter}
+          onChange={(e) => setAppFilter(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
+        >
+          {APP_FILTERS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as SortOption)}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
+        >
+          <option value="brand">Ordenar: Fabricante</option>
+          <option value="model">Ordenar: Modelo</option>
+          <option value="price_asc">Menor preço</option>
+          <option value="price_desc">Maior preço</option>
+          <option value="updated">Mais recentes</option>
+        </select>
+      </div>
+
+      {/* Sub-barra: status, alternância Cards/Tabela e Comparar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(
+                e.target.value as 'todos' | 'confirmado' | 'referencia'
+              )
+            }
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0B4DA2]"
           >
-            <GitCompareArrows className="h-4 w-4" />
-            Comparar ({compareIds.length}/3)
-          </button>
-        )}
+            <option value="todos">Todos status técnicos</option>
+            <option value="confirmado">Datasheet confirmado</option>
+            <option value="referencia">Referência técnica</option>
+          </select>
+          <span className="text-xs text-slate-500">
+            Exibindo <strong>{filtered.length}</strong> de {items.length}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {compareIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCompareModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA000] px-3.5 py-1.5 text-xs font-bold text-[#062044] transition hover:bg-[#FFB703]"
+            >
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              Comparar ({compareIds.length}/4)
+            </button>
+          )}
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              title="Visualizar em cards"
+              className={`rounded-md p-1.5 transition ${
+                viewMode === 'cards'
+                  ? 'bg-[#062044] text-[#FFA000]'
+                  : 'text-slate-500 hover:text-[#062044]'
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              title="Visualizar em tabela"
+              className={`rounded-md p-1.5 transition ${
+                viewMode === 'table'
+                  ? 'bg-[#062044] text-[#FFA000]'
+                  : 'text-slate-500 hover:text-[#062044]'
+              }`}
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Pills das macro categorias */}
@@ -292,7 +516,7 @@ export function EquipmentLibrary() {
         })}
       </div>
 
-      {/* Lista */}
+      {/* Conteúdo */}
       {loading ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 text-slate-500">
           <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#0B4DA2]" />
@@ -306,13 +530,10 @@ export function EquipmentLibrary() {
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
           <Package className="mx-auto mb-3 h-8 w-8 text-slate-400" />
           <p className="text-sm font-semibold text-[#062044]">
-            Nenhum equipamento cadastrado nessa categoria ainda.
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Estamos expandindo o catálogo continuamente — você pode importar produtos em lote pelo painel Admin.
+            Nenhum equipamento encontrado com esses filtros.
           </p>
         </div>
-      ) : (
+      ) : viewMode === 'cards' ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
             const isSelected = compareIds.includes(item.id);
@@ -381,7 +602,7 @@ export function EquipmentLibrary() {
                     className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#062044] transition hover:bg-slate-200"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Ficha
+                    Detalhes
                   </button>
 
                   <button
@@ -417,12 +638,75 @@ export function EquipmentLibrary() {
             );
           })}
         </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Fabricante / Modelo</th>
+                <th className="px-4 py-3 font-semibold">Categoria</th>
+                <th className="px-4 py-3 font-semibold">Especificações</th>
+                <th className="px-4 py-3 font-semibold">Preço médio</th>
+                <th className="px-4 py-3 text-right font-semibold">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((item) => {
+                const isSelected = compareIds.includes(item.id);
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-[#062044]">{item.brand}</div>
+                      <div className="text-slate-600">{item.model}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#0B4DA2]">
+                        {DB_CATEGORY_LABELS[item.category] ?? item.category}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {Object.entries(item.specs ?? {})
+                        .slice(0, 2)
+                        .map(([k, v]) => `${SPEC_FIELD_LABELS[k] ?? k}: ${formatSpecValue(v)}`)
+                        .join(' • ') || '—'}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-[#062044]">
+                      {item.price_avg > 0 ? BRL.format(Number(item.price_avg)) : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDetailItem(item)}
+                          className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-[#062044] hover:bg-slate-200"
+                        >
+                          Detalhes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(item.id)}
+                          className={`rounded-lg px-2 py-1 font-semibold ${
+                            isSelected
+                              ? 'bg-[#FFA000] text-[#062044]'
+                              : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {isSelected ? 'OK' : '+'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {/* Modal Ficha Técnica */}
+      {/* Modal Detalhes com Abas */}
       {detailItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#062044]/60 p-4 backdrop-blur-sm">
-          <div className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="relative max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
             <button
               type="button"
               onClick={() => setDetailItem(null)}
@@ -444,40 +728,146 @@ export function EquipmentLibrary() {
               </p>
             )}
 
-            <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
-              {Object.entries(detailItem.specs ?? {}).length === 0 ? (
-                <p className="p-4 text-xs text-slate-500">
-                  Sem especificações técnicas adicionais cadastradas.
+            {/* Abas */}
+            <div className="mt-4 flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+              {(
+                [
+                  { id: 'specs', label: 'Especificações' },
+                  { id: 'docs', label: 'Documentos' },
+                  { id: 'prices', label: 'Preços' },
+                  { id: 'compat', label: 'Compatibilidade' },
+                ] as Array<{ id: DetailTab; label: string }>
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDetailTab(t.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    detailTab === t.id
+                      ? 'bg-[#062044] text-[#FFA000]'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              {detailTab === 'specs' && (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {Object.entries(detailItem.specs ?? {}).length === 0 ? (
+                    <p className="p-4 text-xs text-slate-500">
+                      Sem especificações técnicas cadastradas.
+                    </p>
+                  ) : (
+                    Object.entries(detailItem.specs ?? {}).map(([key, value]) => (
+                      <div
+                        key={key}
+                        className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs"
+                      >
+                        <span className="font-medium text-slate-500">
+                          {SPEC_FIELD_LABELS[key] ?? key}
+                        </span>
+                        <span className="text-right font-bold text-[#062044]">
+                          {formatSpecValue(value)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {detailTab === 'docs' && (
+                <div className="space-y-2 text-xs">
+                  {loadingDetail ? (
+                    <p className="text-slate-500">Carregando documentos...</p>
+                  ) : (
+                    <>
+                      {detailDocs.map((doc) => (
+                        <a
+                          key={doc.id}
+                          href={doc.file_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:bg-slate-50"
+                        >
+                          <span className="font-semibold text-[#062044]">
+                            {doc.file_name}
+                          </span>
+                          <ExternalLink className="h-3.5 w-3.5 text-[#0B4DA2]" />
+                        </a>
+                      ))}
+                      {detailItem.datasheet_url && (
+                        <a
+                          href={detailItem.datasheet_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:bg-slate-50"
+                        >
+                          <span className="font-semibold text-[#062044]">
+                            Datasheet oficial
+                          </span>
+                          <ExternalLink className="h-3.5 w-3.5 text-[#0B4DA2]" />
+                        </a>
+                      )}
+                      {detailDocs.length === 0 && !detailItem.datasheet_url && (
+                        <p className="rounded-xl bg-slate-50 p-4 text-slate-500">
+                          Nenhum PDF ou manual anexado ainda para este modelo.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {detailTab === 'prices' && (
+                <div className="space-y-2 text-xs">
+                  {loadingDetail ? (
+                    <p className="text-slate-500">Carregando histórico...</p>
+                  ) : detailPrices.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 p-4 text-slate-500">
+                      Nenhuma cotação histórica registrada além do preço médio atual.
+                    </p>
+                  ) : (
+                    detailPrices.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between rounded-xl border border-slate-200 p-3"
+                      >
+                        <div>
+                          <p className="font-bold text-[#062044]">
+                            {BRL.format(Number(p.price))}
+                          </p>
+                          <p className="text-slate-500">
+                            {p.supplier || 'Referência'} •{' '}
+                            {new Date(p.quoted_at).toLocaleDateString('pt-BR')}
+                          </p>
+                        </div>
+                        {p.source_url && (
+                          <a
+                            href={p.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#0B4DA2] hover:underline"
+                          >
+                            Fonte
+                          </a>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {detailTab === 'compat' && (
+                <p className="rounded-xl bg-amber-50 p-4 text-xs text-amber-900">
+                  A validação automática completa depende de tensão, corrente, faixa MPPT e protocolo BMS do datasheet oficial. Consulte a <strong>Matriz de Compatibilidade</strong> no topo da biblioteca antes de fechar o projeto.
                 </p>
-              ) : (
-                Object.entries(detailItem.specs ?? {}).map(([key, value]) => (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs"
-                  >
-                    <span className="font-medium text-slate-500">
-                      {SPEC_FIELD_LABELS[key] ?? key}
-                    </span>
-                    <span className="text-right font-bold text-[#062044]">
-                      {formatSpecValue(value)}
-                    </span>
-                  </div>
-                ))
               )}
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
-              {detailItem.datasheet_url && (
-                <a
-                  href={detailItem.datasheet_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-semibold text-[#062044] hover:bg-slate-200"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  Datasheet
-                </a>
-              )}
               {detailItem.official_url && (
                 <a
                   href={detailItem.official_url}
@@ -505,10 +895,10 @@ export function EquipmentLibrary() {
         </div>
       )}
 
-      {/* Modal Comparador Técnico */}
+      {/* Modal Comparador Técnico (até 4) */}
       {showCompareModal && comparedItems.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#062044]/60 p-4 backdrop-blur-sm">
-          <div className="relative max-h-[85vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="relative max-h-[85vh] w-full max-w-5xl overflow-auto rounded-2xl bg-white p-6 shadow-2xl">
             <button
               type="button"
               onClick={() => setShowCompareModal(false)}
@@ -519,10 +909,10 @@ export function EquipmentLibrary() {
             </button>
 
             <h2 className="mb-4 text-xl font-bold text-[#062044]">
-              Comparador técnico ({comparedItems.length})
+              Comparador técnico ({comparedItems.length}/4)
             </h2>
 
-            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <th className="px-3 py-2.5 font-semibold text-slate-500">
