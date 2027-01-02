@@ -15,6 +15,7 @@ import {
   type InstallerRow,
   type MarketplaceSystemType,
 } from '../services/installerService';
+import { trackEvent } from '../utils/analytics';
 
 interface InstallerMatcherProps {
   state: string;
@@ -186,6 +187,13 @@ export function InstallerMatcher({
                   href={formatWhatsappHref(inst.whatsapp, inst.business_name)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent('installer_whatsapp_click', {
+                      installer_id: inst.id,
+                      state: inst.state,
+                      system_type: systemType,
+                    })
+                  }
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#1ebe5d]"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
@@ -207,7 +215,10 @@ export function InstallerMatcher({
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <button
               type="button"
-              onClick={onOpenQuoteModal}
+              onClick={() => {
+                trackEvent('quote_modal_open', { state, system_type: systemType });
+                onOpenQuoteModal();
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-[#FFA000] px-4 py-2.5 text-sm font-bold text-[#062044] transition hover:bg-[#FFB703]"
             >
               <Wrench className="h-4 w-4" />

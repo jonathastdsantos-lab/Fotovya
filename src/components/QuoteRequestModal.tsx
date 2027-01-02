@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { submitQuoteLead } from '../services/solarService';
+import { trackEvent } from '../utils/analytics';
 import type { SystemType } from '../utils/solarCalculator';
 
 interface QuoteRequestModalProps {
@@ -77,6 +78,7 @@ export function QuoteRequestModal({
         estimated_cost: estimatedCost,
         notes: notes.trim() || undefined,
       });
+      trackEvent('quote_request_sent', { state, system_type: systemType });
       setSubmitted(true);
     } catch (err: unknown) {
       setError(

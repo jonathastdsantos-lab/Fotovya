@@ -30,6 +30,7 @@ import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { captureAttribution, getSavedAttribution } from './utils/attribution';
+import { trackEvent } from './utils/analytics';
 import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 
 const AdminDashboard = lazy(() =>
@@ -207,6 +208,7 @@ export function App() {
 
   useEffect(() => {
     captureAttribution();
+    trackEvent('page_view', { path: window.location.pathname });
   }, []);
 
   useEffect(() => {
@@ -247,8 +249,12 @@ export function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      void checkUserRole(session?.user ?? null);
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const current = session?.user ?? null;
+      void checkUserRole(current);
+      if (event === 'SIGNED_IN' && current) {
+        trackEvent('login_success', {}, current.id);
+      }
     });
 
     return () => {

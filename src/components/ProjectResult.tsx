@@ -51,6 +51,7 @@ import {
   calculateOnGridFinancials,
   getAvailabilityCostKwh,
 } from '../utils/solarCalculator';
+import { trackEvent } from '../utils/analytics';
 import { InstallerMatcher } from './InstallerMatcher';
 import { QuoteRequestModal } from './QuoteRequestModal';
 import { ShareWhatsAppButton } from './ShareWhatsAppButton';
@@ -115,6 +116,13 @@ export function ProjectResult({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isQuoteOpen, setIsQuoteOpen] = useState(false);
+
+  useEffect(() => {
+    trackEvent('project_calculated', {
+      system_type: data.systemType,
+      state: data.state,
+    });
+  }, [data.systemType, data.state]);
 
   useEffect(() => {
     let active = true;

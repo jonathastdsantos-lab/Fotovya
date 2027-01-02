@@ -22,6 +22,7 @@ import {
   type StateIrradiation,
 } from '../data/mockCatalog';
 import { getIrradiationData } from '../services/solarService';
+import { trackEvent } from '../utils/analytics';
 import type {
   ApplianceLoad,
   BatteryType,
@@ -71,6 +72,10 @@ export function SolarWizard({ initialData, onComplete }: SolarWizardProps) {
   const [billReais, setBillReais] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [statesList, setStatesList] = useState<StateIrradiation[]>(BRAZIL_STATES_HSP);
+
+  useEffect(() => {
+    trackEvent('wizard_started', { system_type: initialData.systemType });
+  }, []);
 
   useEffect(() => {
     let active = true;

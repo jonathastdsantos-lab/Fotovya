@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { trackEvent } from '../utils/analytics';
 
 export type IdeaSystemType = 'on_grid' | 'off_grid' | 'hibrido';
 
@@ -163,9 +164,12 @@ export function IdeaAssistant({
     // Visitante deslogado recebe prévia local instantânea (sem gastar cota do Gemini)
     if (!isAuthenticated) {
       setSuggestion(analyzeClientIdea(trimmed));
+      trackEvent('idea_analyzed', { mode: 'preview_deslogado' });
       setAnalyzing(false);
       return;
     }
+
+    trackEvent('idea_analyzed', { mode: 'gemini_logado' });
 
     try {
       if (isSupabaseConfigured && supabase) {

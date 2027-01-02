@@ -359,6 +359,34 @@ create policy "Cliente e instalador veem seus orçamentos"
     )
   );
 
+-- ============================================================
+-- 9D. FUNIL DE VISITANTES (ANALYTICS ANÔNIMO / LGPD-FRIENDLY)
+-- ============================================================
+create table if not exists public.site_events (
+  id bigserial primary key,
+  session_id text not null,
+  visitor_id text not null,
+  user_id uuid references public.profiles(id) on delete set null,
+  event_name text not null,
+  source text,
+  ref text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_site_events_session on public.site_events(session_id);
+create index if not exists idx_site_events_created on public.site_events(created_at);
+
+alter table public.site_events enable row level security;
+
+create policy "Qualquer visitante pode registrar evento"
+  on public.site_events for insert
+  with check (true);
+
+create policy "Apenas admin consulta eventos"
+  on public.site_events for select
+  using (public.is_admin());
+
 -- 10. DADOS INICIAIS (SEED)
 insert into public.irradiation_data (state, city, hsp_avg) values
   ('RJ', 'Média Estadual', 4.70),
