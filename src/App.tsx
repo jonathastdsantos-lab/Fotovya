@@ -5,10 +5,12 @@ import {
   Calculator,
   FolderOpen,
   HardHat,
+  Instagram,
   Loader2,
   LogIn,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   Settings,
   ShieldCheck,
@@ -18,13 +20,16 @@ import {
   X,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
+import { FaqAndGuides } from './components/FaqAndGuides';
 import { FotovyaLogo } from './components/FotovyaLogo';
 import { IdeaAssistant, type IdeaSuggestion } from './components/IdeaAssistant';
 import { LandingSections } from './components/LandingSections';
+import { LegalModal, type LegalDocType } from './components/LegalModal';
 import { PricingSection } from './components/PricingSection';
 import type { SavedProject } from './components/MyProjects';
 import type { WizardFormData } from './components/SolarWizard';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
+import { captureAttribution } from './utils/attribution';
 import type { BatteryType, GridPhase, RoofType } from './utils/solarCalculator';
 
 const AdminDashboard = lazy(() =>
@@ -193,11 +198,16 @@ export function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [userPlan, setUserPlan] = useState<string>('gratuito');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImageError, setHeroImageError] = useState(false);
   const [currentProjectData, setCurrentProjectData] =
     useState<WizardFormData>(DEFAULT_FORM_DATA);
   const pendingAuthAction = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    captureAttribution();
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -584,6 +594,8 @@ export function App() {
               isAuthenticated={Boolean(user)}
               onRequireAuth={() => openAuthModal()}
             />
+
+            <FaqAndGuides onStartWizard={() => navigate('wizard')} />
           </>
         )}
 
@@ -653,18 +665,147 @@ export function App() {
         )}
       </main>
 
-      {/* Rodapé (oculto na impressão PDF) */}
-      <footer className="no-print border-t border-slate-200 bg-[#062044] py-6 text-center text-xs text-slate-300">
-        <p className="font-semibold text-white">
-          <span className="italic">
-            Foto<span className="text-[#FFA000]">vya</span>
-          </span>{' '}
-          — Seu projeto solar começa aqui.
-        </p>
-        <p className="mt-1 text-slate-400">
-          © {new Date().getFullYear()} Fotovya. Todos os direitos reservados.
-        </p>
+      {/* Rodapé oficial Fotovya (oculto na impressão PDF) */}
+      <footer className="no-print border-t border-white/10 bg-[#062044] px-4 py-10 text-slate-300">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 text-sm sm:grid-cols-3">
+          <div>
+            <FotovyaLogo className="h-9 w-9" darkBackground />
+            <p className="mt-3 max-w-xs text-xs leading-relaxed text-slate-400">
+              Dimensione seu projeto de energia solar On-Grid ou Off-Grid grátis com apoio de IA, lista de materiais e normas técnicas.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#FFA000]">
+              Navegação
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('wizard')}
+                  className="hover:text-white"
+                >
+                  Calculadora Solar Grátis
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate('home');
+                    setTimeout(
+                      () =>
+                        document
+                          .getElementById('guias')
+                          ?.scrollIntoView({ behavior: 'smooth' }),
+                      120
+                    );
+                  }}
+                  className="hover:text-white"
+                >
+                  Guias Práticos
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate('home');
+                    setTimeout(
+                      () =>
+                        document
+                          .getElementById('faq')
+                          ?.scrollIntoView({ behavior: 'smooth' }),
+                      120
+                    );
+                  }}
+                  className="hover:text-white"
+                >
+                  Perguntas Frequentes (FAQ)
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('installers')}
+                  className="hover:text-white"
+                >
+                  Sou Instalador / Empresa
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#FFA000]">
+              Atendimento e Redes
+            </h3>
+            <ul className="mt-3 space-y-2.5 text-xs">
+              <li>
+                <a
+                  href="https://wa.me/5521990651614?text=Ol%C3%A1!%20Vim%20pela%20plataforma%20Fotovya%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-slate-200 hover:text-[#25D366]"
+                >
+                  <MessageCircle className="h-4 w-4 text-[#25D366]" />
+                  WhatsApp: (21) 99065-1614
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://instagram.com/fotovya"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-slate-200 hover:text-[#FFA000]"
+                >
+                  <Instagram className="h-4 w-4 text-[#FFA000]" />
+                  Instagram: @fotovya
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mx-auto mt-8 flex max-w-6xl flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row">
+          <p>
+            © {new Date().getFullYear()}{' '}
+            <span className="font-semibold italic text-white">
+              Foto<span className="text-[#FFA000]">vya</span>
+            </span>
+            . Todos os direitos reservados.
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setLegalDoc('termos')}
+              className="hover:text-white"
+            >
+              Termos de Uso
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalDoc('privacidade')}
+              className="hover:text-white"
+            >
+              Política de Privacidade
+            </button>
+          </div>
+        </div>
       </footer>
+
+      {/* Botão flutuante de suporte WhatsApp */}
+      <a
+        href="https://wa.me/5521990651614?text=Ol%C3%A1!%20Preciso%20de%20ajuda%20na%20plataforma%20Fotovya."
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Suporte no WhatsApp"
+        title="Falar no WhatsApp (21) 99065-1614"
+        className="no-print fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105 hover:bg-[#1ebe5d]"
+      >
+        <MessageCircle className="h-6 w-6" />
+      </a>
 
       {/* Modal de Login / Cadastro */}
       <AuthModal
@@ -675,6 +816,9 @@ export function App() {
         }}
         onSuccess={handleAuthSuccess}
       />
+
+      {/* Modal de Termos / Privacidade */}
+      <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </div>
   );
 }
