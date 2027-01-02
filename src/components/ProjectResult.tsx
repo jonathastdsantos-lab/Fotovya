@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Cpu,
   ExternalLink,
+  FileText,
   Gauge,
   LayoutGrid,
   Loader2,
@@ -18,6 +19,7 @@ import {
   ShoppingCart,
   Sun,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -27,6 +29,7 @@ import {
   ROOF_TYPE_LABELS,
   type CatalogEquipment,
   type EquipmentCategory,
+  type RecommendedBomItem,
 } from '../data/mockCatalog';
 import {
   getChecklistTitle,
@@ -82,6 +85,53 @@ const CATEGORY_LABEL: Record<EquipmentCategory, string> = {
   estrutura: 'Estrutura de Fixação',
 };
 
+const SPEC_LABELS: Record<string, string> = {
+  power_w: 'Potência nominal (W)',
+  voc: 'Tensão em circuito aberto — Voc (V)',
+  isc: 'Corrente de curto-circuito — Isc (A)',
+  efficiency: 'Eficiência (%)',
+  power_kw: 'Potência nominal (kW)',
+  phase: 'Fase',
+  voltage: 'Tensão (V)',
+  mppt_count: 'Quantidade de MPPTs',
+  mppt: 'Quantidade de MPPTs',
+  continuous_w: 'Potência contínua (W)',
+  peak_w: 'Potência de pico / surto (W)',
+  battery_v: 'Tensão do banco de baterias (V)',
+  output_v: 'Tensão de saída CA (V)',
+  ah: 'Capacidade (Ah)',
+  kwh: 'Energia armazenada (kWh)',
+  type: 'Tecnologia',
+  max_amps: 'Corrente máxima (A)',
+  max_pv_v: 'Tensão máxima de entrada PV (V)',
+  dps: 'Proteção contra surtos (DPS)',
+  breaker: 'Disjuntor / Seccionadora',
+  max_v: 'Tensão máxima (V)',
+  gauge_mm2: 'Bitola do cabo (mm²)',
+  section_mm2: 'Bitola do cabo (mm²)',
+  voltage_v: 'Tensão nominal (V)',
+  uv_resistant: 'Proteção UV',
+  panels_per_kit: 'Painéis por kit',
+  material: 'Material',
+  roof_type: 'Tipo de telhado',
+};
+
+function formatSpecValue(key: string, val: string | number | boolean): string {
+  if (typeof val === 'boolean') return val ? 'Sim' : 'Não';
+  if (key === 'type') {
+    return val === 'litio_lifepo4' ? 'Lítio LiFePO4' : 'Chumbo-ácido Estacionária';
+  }
+  if (key === 'phase') {
+    const map: Record<string, string> = {
+      monofasico: 'Monofásico',
+      bifasico: 'Bifásico',
+      trifasico: 'Trifásico',
+    };
+    return map[String(val)] ?? String(val);
+  }
+  return String(val);
+}
+
 function CategoryIcon({ category }: { category: EquipmentCategory }) {
   switch (category) {
     case 'painel':
@@ -116,6 +166,10 @@ export function ProjectResult({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isQuoteOpen, setIsQuoteOpen] = useState(false);
+  const [selectedSpecItem, setSelectedSpecItem] = useState<{
+    bom: RecommendedBomItem;
+    specs: Record<string, string | number | boolean>;
+  } | null>(null);
 
   useEffect(() => {
     trackEvent('project_calculated', {
@@ -653,6 +707,31 @@ export function ProjectResult({
                         ? `Total: ${BRL.format(item.totalPrice)}`
                         : 'Cotar item'}
                     </span>
+                    {(() => {
+                      const catalogMatch = liveCatalog.find(
+                        (eq) => eq.id === item.equipmentId
+                      );
+                      const hasSpecs =
+                        catalogMatch &&
+                        catalogMatch.specs &&
+                        Object.keys(catalogMatch.specs).length > 0;
+                      if (!hasSpecs) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedSpecItem({
+                              bom: item,
+                              specs: catalogMatch.specs,
+                            })
+                          }
+                          className="no-print inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#062044] transition hover:border-[#0B4DA2] hover:bg-blue-50 hover:text-[#0B4DA2]"
+                        >
+                          <FileText className="h-3 w-3" />
+                          Ficha técnica
+                        </button>
+                      );
+                    })()}
                     {item.buyUrl && (
                       <a
                         href={item.buyUrl}
@@ -776,6 +855,76 @@ export function ProjectResult({
         estimatedCost={totalEstimatedCost}
         initialNotes={data.clientNotes}
       />
+
+      {/* Modal de Ficha Técnica */}
+      {selectedSpecItem && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#062044]/70 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setSelectedSpecItem(null)}
+              aria-label="Fechar ficha técnica"
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFA000]">
+              {CATEGORY_LABEL[selectedSpecItem.bom.category]} • {selectedSpecItem.bom.brand}
+            </span>
+            <h3 className="mt-1 text-lg font-bold text-[#062044]">
+              {selectedSpecItem.bom.name}
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {selectedSpecItem.bom.summary}
+            </p>
+
+            <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50">
+              {Object.entries(selectedSpecItem.specs).map(([key, val]) => (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs"
+                >
+                  <span className="text-slate-500">
+                    {SPEC_LABELS[key] ?? key}
+                  </span>
+                  <strong className="text-right font-semibold text-[#062044]">
+                    {formatSpecValue(key, val)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <div className="text-xs text-slate-500">
+                Preço médio unitário:{' '}
+                <strong className="text-sm text-[#062044]">
+                  {BRL.format(selectedSpecItem.bom.unitPrice)}
+                </strong>
+              </div>
+              {selectedSpecItem.bom.buyUrl ? (
+                <a
+                  href={selectedSpecItem.bom.buyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4DA2] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#062044]"
+                >
+                  <ShoppingCart className="h-3.5 w-3.5" />
+                  Ver oferta
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSpecItem(null)}
+                  className="rounded-xl bg-[#062044] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B4DA2]"
+                >
+                  Fechar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
