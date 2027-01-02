@@ -87,7 +87,10 @@ export function AdminEquipment() {
     summary: string;
     confidence: string;
     reviewNote: string;
+    imageSource?: string | null;
+    imageFound?: boolean;
   } | null>(null);
+  const [imagePreviewError, setImagePreviewError] = useState(false);
 
   const handleLookupSpecs = async () => {
     if (!supabase) {
@@ -101,6 +104,7 @@ export function AdminEquipment() {
 
     setError(null);
     setLookupHint(null);
+    setImagePreviewError(false);
     setLookingUp(true);
     try {
       const { data, error: fnError } = await supabase.functions.invoke<{
@@ -109,6 +113,8 @@ export function AdminEquipment() {
         summary?: string;
         confidence?: string;
         review_note?: string;
+        image_url?: string | null;
+        image_source?: string | null;
         error?: string;
       }>('lookup-equipment-specs', {
         body: { brand: brand.trim(), model: model.trim(), category },
@@ -123,12 +129,19 @@ export function AdminEquipment() {
       if (data?.specs && typeof data.specs === 'object') {
         setSpecsText(JSON.stringify(data.specs, null, 2));
       }
+      const foundImage =
+        typeof data?.image_url === 'string' && data.image_url.trim().length > 0;
+      if (foundImage && data?.image_url) {
+        setImageUrl(data.image_url.trim());
+      }
       setLookupHint({
         summary: data?.summary ?? '',
         confidence: data?.confidence ?? 'media',
         reviewNote:
           data?.review_note ??
           'Confirme o preço atual em fornecedores antes de salvar.',
+        imageSource: data?.image_source ?? null,
+        imageFound: foundImage,
       });
     } catch (err: unknown) {
       setError(
@@ -189,6 +202,7 @@ export function AdminEquipment() {
     setActive(true);
     setError(null);
     setLookupHint(null);
+    setImagePreviewError(false);
     setIsModalOpen(true);
   };
 
@@ -204,6 +218,7 @@ export function AdminEquipment() {
     setActive(item.active);
     setError(null);
     setLookupHint(null);
+    setImagePreviewError(false);
     setIsModalOpen(true);
   };
 
@@ -843,20 +858,61 @@ export function AdminEquipment() {
                   <p className="mt-1 font-medium text-amber-800">
                     {lookupHint.reviewNote}
                   </p>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    {lookupHint.imageFound
+                      ? `Imagem preenchida automaticamente (${lookupHint.imageSource ?? 'fonte externa'}). Confira a prévia abaixo.`
+                      : 'Nenhuma imagem automática encontrada para este modelo. Use "Buscar foto no Google" abaixo.'}
+                  </p>
                 </div>
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  URL da Imagem (opcional)
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-700">
+                    URL da Imagem (opcional)
+                  </label>
+                  {brand.trim() && model.trim() && (
+                    <a
+                      href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                        `${brand.trim()} ${model.trim()}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B4DA2] hover:underline"
+                    >
+                      Buscar foto no Google
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
                 <input
                   type="url"
                   value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
+                  onChange={(e) => {
+                    setImageUrl(e.target.value);
+                    setImagePreviewError(false);
+                  }}
                   placeholder="https://..."
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-fotovya-blue focus:bg-white"
                 />
+                {imageUrl.trim() && !imagePreviewError && (
+                  <div className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                    <img
+                      src={imageUrl.trim()}
+                      alt={`${brand} ${model}`.trim() || 'Prévia do equipamento'}
+                      onError={() => setImagePreviewError(true)}
+                      className="h-14 w-14 rounded-lg bg-white object-contain p-1 ring-1 ring-slate-200"
+                    />
+                    <span className="text-[11px] text-slate-600">
+                      Prévia da imagem carregada.
+                    </span>
+                  </div>
+                )}
+                {imageUrl.trim() && imagePreviewError && (
+                  <p className="mt-1 text-[11px] text-red-600">
+                    Não foi possível carregar essa imagem. Cole outra URL direta (.jpg, .png ou .webp).
+                  </p>
+                )}
               </div>
 
               <div>

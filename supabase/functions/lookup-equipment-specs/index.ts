@@ -85,6 +85,37 @@ Regras:
 
     const parsed = JSON.parse(rawText);
 
+    // Tenta localizar uma imagem real do produto via API pública do Mercado Livre Brasil
+    let imageUrl: string | null = null;
+    let imageSource: string | null = null;
+    try {
+      const query = encodeURIComponent(`${brand} ${model}`.trim());
+      const mlRes = await fetch(
+        `https://api.mercadolibre.com/sites/MLB/search?q=${query}&limit=3`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+      if (mlRes.ok) {
+        const mlData = await mlRes.json();
+        const firstWithThumb = Array.isArray(mlData?.results)
+          ? mlData.results.find(
+              (r: { thumbnail?: string }) =>
+                typeof r?.thumbnail === 'string' && r.thumbnail.length > 0
+            )
+          : null;
+        if (firstWithThumb?.thumbnail) {
+          imageUrl = String(firstWithThumb.thumbnail)
+            .replace(/^http:\/\//i, 'https://')
+            .replace(/-I\.(jpg|jpeg|webp|png)$/i, '-O.$1');
+          imageSource = 'Mercado Livre';
+        }
+      }
+    } catch {
+      // Fallback silencioso: não bloqueia o retorno da ficha técnica
+    }
+
     return new Response(
       JSON.stringify({
         price_avg: Number(parsed.price_avg ?? 0),
@@ -94,6 +125,8 @@ Regras:
         review_note:
           parsed.review_note ??
           'Confirme o preço atual em fornecedores e a revisão exata do modelo antes de salvar.',
+        image_url: imageUrl,
+        image_source: imageSource,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
