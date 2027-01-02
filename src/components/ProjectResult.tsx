@@ -275,13 +275,12 @@ export function ProjectResult({
 
       const upgradedGridItems = matchedHybridInv
         ? gridItems.map((item) =>
-            item.category === 'Inversor On-Grid'
+            item.category === 'inversor_on_grid'
               ? {
                   ...item,
                   equipmentId: matchedHybridInv.id,
-                  category: 'Inversor Híbrido',
                   brand: matchedHybridInv.brand,
-                  name: matchedHybridInv.model,
+                  name: `${matchedHybridInv.model} (Inversor Híbrido)`,
                   unitPrice: matchedHybridInv.priceAvg,
                   totalPrice: matchedHybridInv.priceAvg * item.qty,
                   imageUrl: matchedHybridInv.imageUrl,
@@ -302,7 +301,7 @@ export function ProjectResult({
         minInverterContinuousWatts: offGridResult.minInverterContinuousWatts,
         minInverterPeakWatts: offGridResult.minInverterPeakWatts,
         roofType: data.roofType,
-      }).filter((item) => item.category === 'Bateria');
+      }).filter((item) => item.category === 'bateria');
 
       return [...upgradedGridItems, ...batteryOnly];
     }
